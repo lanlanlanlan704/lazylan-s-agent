@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "updated_at": "2026-11-13",
+  "note": "检索评测集：每题标出应该命中的文档；expect_empty=true 表示应该返回空。新增文件时追加题目；重复问法和只考单字代码查找的题定期精简。",
+  "cases": [
+    {
+      "id": "lab-exact",
+      "question": "C1 442 是什么实验室",
+      "role": "student",
+      "expect_docs": ["doc-001"],
+      "tags": ["exact", "builtin"],
+      "note": "精确房间号"
+    },
+    {
+      "id": "admission-vehicle",
+      "question": "车辆工程多少分",
+      "role": "student",
+      "expect_docs": ["doc-003"],
+      "tags": ["long-doc", "builtin"],
+      "note": "长文档定位到具体专业"
+    },
+    {
+      "id": "dorm-colloquial",
+      "question": "寝室可以洗衣服吗",
+      "role": "student",
+      "expect_docs": ["doc-004"],
+      "tags": ["paraphrase", "builtin"],
+      "note": "口语问法，关键词不命中"
+    },
+    {
+      "id": "file-duration",
+      "question": "电子信息研究生全日制读几年",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "培养方案：基本修业年限 3 年"
+    },
+    {
+      "id": "file-report-words",
+      "question": "专业实践总结报告要写多少字",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "培养方案：8000 字以上"
+    },
+    {
+      "id": "building-a3",
+      "question": "A3 是什么楼",
+      "role": "student",
+      "expect_docs": ["doc-001"],
+      "tags": ["exact", "builtin"],
+      "note": "楼宇代码 A3"
+    },
+    {
+      "id": "building-lab",
+      "question": "LAB 是哪栋楼",
+      "role": "student",
+      "expect_docs": ["doc-001"],
+      "tags": ["exact", "builtin"],
+      "note": "楼宇代码 LAB"
+    },
+    {
+      "id": "admission-robot-excellent",
+      "question": "机器人工程卓越创新班多少分",
+      "role": "student",
+      "expect_docs": ["doc-003"],
+      "tags": ["long-doc", "builtin"],
+      "note": "598 分"
+    },
+    {
+      "id": "file-practice-months",
+      "question": "专业实践不少于几个月",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "有 2 年企业经历不少于 6 个月，否则 1 年"
+    },
+    {
+      "id": "negative-weather",
+      "question": "今天天气怎么样",
+      "role": "student",
+      "expect_docs": [],
+      "expect_empty": true,
+      "tags": ["negative"],
+      "note": "知识库没有天气"
+    },
+    {
+      "id": "hard-library",
+      "question": "哪栋楼是图书馆",
+      "role": "student",
+      "expect_docs": ["doc-001"],
+      "tags": ["hard", "semantic"],
+      "note": "问法里没有 IC，考语义"
+    },
+    {
+      "id": "hard-dorm-wash",
+      "question": "研究生宿舍怎么洗衣服",
+      "role": "student",
+      "expect_docs": ["doc-004"],
+      "tags": ["hard", "paraphrase"],
+      "note": "洗衣设施在长段里"
+    },
+    {
+      "id": "hard-labs",
+      "question": "学校有哪些实验室",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic"],
+      "note": "重点实验室在培养方案里"
+    },
+    {
+      "id": "hard-robot-regular",
+      "question": "机器人工程普通班多少分",
+      "role": "student",
+      "expect_docs": ["doc-003"],
+      "tags": ["hard", "long-doc"],
+      "note": "普通班 585 分"
+    },
+    {
+      "id": "hard-dorm-cold",
+      "question": "十三栋偶数号宿舍为什么冬天冷",
+      "role": "student",
+      "expect_docs": ["doc-004"],
+      "tags": ["hard", "long-doc"],
+      "note": "偶数号不朝阳"
+    },
+    {
+      "id": "hard-practice-staged",
+      "question": "专业实践可以分段进行吗",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "long-doc"],
+      "note": "集中与分段实践相结合"
+    },
+    {
+      "id": "hard-lab-vs-library",
+      "question": "实验楼和图书馆是同一栋吗",
+      "role": "student",
+      "expect_docs": ["doc-001"],
+      "tags": ["hard", "semantic"],
+      "note": "LAB 是实验大楼，IC 是图书信息中心"
+    },
+    {
+      "id": "hard-robot-year",
+      "question": "机器人工程 585 分是哪一年",
+      "role": "student",
+      "expect_docs": ["doc-003"],
+      "tags": ["hard", "number"],
+      "note": "2026 年录取分数"
+    },
+    {
+      "id": "hard-robot-min",
+      "question": "机器人工程最低多少分",
+      "role": "student",
+      "expect_docs": ["doc-003"],
+      "tags": ["hard", "number"],
+      "note": "普通班 585 分"
+    },
+    {
+      "id": "hard-excellent-compare",
+      "question": "卓越创新班比普通班高多少分",
+      "role": "student",
+      "expect_docs": ["doc-003"],
+      "tags": ["hard", "long-doc"],
+      "note": "同一专业两个分数比较"
+    },
+    {
+      "id": "admission-sino-german",
+      "question": "中德联合培养的专业有哪些",
+      "role": "student",
+      "expect_docs": ["doc-003"],
+      "tags": ["long-doc", "builtin"],
+      "note": "电气类、计算机类、机械类、工业工程类、工商管理类"
+    },
+    {
+      "id": "dorm-ground-floor",
+      "question": "宿舍楼一层是做什么的",
+      "role": "student",
+      "expect_docs": ["doc-004"],
+      "tags": ["long-doc", "builtin"],
+      "note": "停车非机动车的车库"
+    },
+    {
+      "id": "dorm-access-card",
+      "question": "宿舍门禁刷什么",
+      "role": "student",
+      "expect_docs": ["doc-004"],
+      "tags": ["exact", "builtin"],
+      "note": "刷学生一卡通"
+    },
+    {
+      "id": "file-activity-credit",
+      "question": "学术活动算学分吗",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "学术活动计 1 学分"
+    },
+    {
+      "id": "file-practice-fail",
+      "question": "专业实践没通过能参加答辩吗",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "不得参加硕士学位答辩"
+    },
+    {
+      "id": "file-early-graduation",
+      "question": "提前毕业要提前多久申请",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "答辩日期前 3 个月"
+    },
+    {
+      "id": "negative-food",
+      "question": "食堂糖醋排骨多少钱",
+      "role": "student",
+      "expect_docs": [],
+      "expect_empty": true,
+      "tags": ["negative"],
+      "note": "知识库没有食堂菜价"
+    },
+    {
+      "id": "negative-shuttle",
+      "question": "校车几点发车",
+      "role": "student",
+      "expect_docs": [],
+      "expect_empty": true,
+      "tags": ["negative"],
+      "note": "知识库没有校车时刻"
+    },
+    {
+      "id": "restricted-dorm-visitor",
+      "question": "十三栋宿舍门禁怎么进",
+      "role": "visitor",
+      "expect_docs": [],
+      "expect_empty": true,
+      "forbid_docs": ["doc-004"],
+      "tags": ["restricted", "negative"],
+      "note": "宿舍信息只对校内账号开放"
+    },
+    {
+      "id": "restricted-file-visitor",
+      "question": "电子信息培养方案有哪些课",
+      "role": "visitor",
+      "expect_docs": [],
+      "expect_empty": true,
+      "forbid_docs": ["file-295d3926"],
+      "tags": ["restricted", "negative"],
+      "note": "培养方案只对 admin / student / teacher 开放"
+    },
+    {
+      "id": "maker-space-building",
+      "question": "创客园在哪栋楼",
+      "role": "student",
+      "expect_docs": ["doc-001"],
+      "tags": ["semantic", "builtin"],
+      "note": "C1 教学楼是创客园所在地"
+    },
+    {
+      "id": "admission-cs",
+      "question": "计算机科学与技术卓越创新班录取多少分",
+      "role": "student",
+      "expect_docs": ["doc-003"],
+      "tags": ["long-doc", "builtin"],
+      "note": "594 分"
+    },
+    {
+      "id": "dorm-first-floor",
+      "question": "十三栋一楼有什么",
+      "role": "student",
+      "expect_docs": ["doc-004"],
+      "tags": ["long-doc", "builtin"],
+      "note": "饮水机、售货机、车库"
+    },
+    {
+      "id": "file-academic-events",
+      "question": "硕士研究生要参加几次学术活动",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "不少于 5 次"
+    },
+    {
+      "id": "file-practice-duration",
+      "question": "有两年企业工作经历的研究生专业实践要多久",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "不少于 6 个月"
+    },
+    {
+      "id": "file-plan-deadline",
+      "question": "培养计划要在入学后多久制定",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "入学后 3 周内"
+    },
+    {
+      "id": "file-degree-forms",
+      "question": "申请硕士学位有哪两种成果形式",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "学位论文 / 申请学位实践成果"
+    },
+    {
+      "id": "file-part-time-limit",
+      "question": "非全日制最长修业年限是几年",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["uploaded", "long-doc"],
+      "note": "最长 5 年"
+    },
+    {
+      "id": "file-lab-collab",
+      "question": "学校和西湖大学联合成立的实验室叫什么",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "联合西湖大学与浙江大学成立的全省生物医学智能计算技术重点实验室"
+    },
+    {
+      "id": "file-lab-key-provincial",
+      "question": "机器人现代产业学院是省级重点吗",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "省级重点机器人现代产业学院"
+    },
+    {
+      "id": "file-lab-biomedical",
+      "question": "学校有没有生物医学相关的实验室",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "全省生物医学智能计算技术重点实验室"
+    },
+    {
+      "id": "file-course-robot",
+      "question": "课程设置里有哪些机器人相关课程",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "课程表里的水下机器人系统设计"
+    },
+    {
+      "id": "file-course-robot-general",
+      "question": "学校有哪些机器人相关的课程",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "问法更口语，答案同上"
+    },
+    {
+      "id": "file-base-guoz",
+      "question": "国自机器人研究生联合培养基地是什么",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "国自机器人研究生联合培养基地、慈溪产业研究院"
+    },
+    {
+      "id": "file-platform-discipline",
+      "question": "省级重点机器人现代产业学院依托哪个学科",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "控制科学与工程（浙江省一流学科）"
+    },
+    {
+      "id": "file-platform-coop-base",
+      "question": "省级智能机器人感知与控制国际科技合作基地是哪个学科的平台",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "控制科学与工程（浙江省一流学科）"
+    },
+    {
+      "id": "file-platform-partners",
+      "question": "机器人现代产业学院的合作企业有哪些",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "校外与华为、阿里巴巴等头部企业深度合作"
+    },
+    {
+      "id": "file-lab-key-list",
+      "question": "学校有哪些重点实验室",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "培养方案：全省生物医学智能计算技术重点实验室"
+    },
+    {
+      "id": "file-lab-key-except-abb",
+      "question": "除了 ABB 还有哪些重点实验室",
+      "role": "student",
+      "expect_docs": ["file-295d3926"],
+      "tags": ["hard", "semantic", "file"],
+      "note": "培养方案：全省生物医学智能计算技术重点实验室"
+    }
+  ]
+}

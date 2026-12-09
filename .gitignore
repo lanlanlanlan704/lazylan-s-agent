@@ -1,0 +1,71 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-pptx/
+# 本地验证用的虚拟环境（体积大，按需自建，不进仓库）
+.venv-bike/
+venv/
+env/
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+
+# 环境与密钥
+.env
+.env.*
+*.local
+secrets/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 日志与临时
+*.log
+tmp/
+# pytest 临时目录（backend/ 下 --basetemp 的产物，跑测试会生成几十 MB）
+pytest-of-*/
+.pytest_tmp/
+
+# 本地会话库与模型资产（运行时产物，不进仓库）
+backend/data/*
+
+# 本地数据库文件（运行时产物，含会话/密码哈希/聊天记录，由 init_db + seed 重建）
+# 带 -wal/-shm/-journal 是因为 SQLite 写事务期间会生成这三个伴随文件
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# 工作区本地记忆（agent 工作数据，不进仓库）
+.workbuddy/
+*.blend1
+
+# Claude Code 本地配置（含本机 venv 路径与本地授权记录，不进仓库）
+.claude/launch.json
+.claude/settings.local.json
+# 本地临时产物（截图、对比脚本）
+.tmp/
+
+# 运行时生成的透明底校徽（由 zust_logo.png 派生，不进仓库）
+backend/app/agent/documents/assets/zust_logo_alpha.png
+
+# 交接文档
+交接文档/
+
+# 测试与调试残留（pytest basetemp / esbuild 编译缓存 / 临时解析目录）
+.pytest_cache/
+backend/pytest-of-*/
+_esbtmp/
+frontend/_tmp_parse/

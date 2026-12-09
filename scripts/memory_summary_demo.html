@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会话长期摘要 · 汇报演示</title><link rel="icon" href="data:,">
+<style>
+:root{font-family:"Microsoft YaHei",sans-serif;color:#e5edf8;background:#0b1322;color-scheme:dark}*{box-sizing:border-box}body{margin:0}main{max-width:1280px;padding:30px 32px 60px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:20px}h1{font-size:30px;margin:6px 0 10px}h2{font-size:20px;margin:0 0 15px}h3{font-size:16px;margin:0 0 12px}p{line-height:1.75;margin:8px 0}.muted{color:#9bacc5;font-size:13px}.tag{font-size:12px;color:#72e4bd;letter-spacing:2px}button{font:inherit;cursor:pointer;border:1px solid #35445c;background:#152238;color:#dce8f9;border-radius:8px;padding:11px 18px}button:hover{border-color:#6d9ff5}button.active{background:#2563eb;border-color:#5286f7;color:white}button:focus-visible,a:focus-visible{outline:3px solid #a9caff;outline-offset:3px}nav{display:flex;gap:10px;flex-wrap:wrap;margin:25px 0 20px}.panel{background:#121f33;border:1px solid #293c56;border-radius:12px;padding:23px;margin-top:18px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:20px 0}.metric{padding:14px 17px;border-left:3px solid #4989ff;background:#121f33}.metric span{color:#a8b8ce;font-size:13px}.metric strong{display:block;font-size:30px;margin-top:6px}.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:20px}.summary{line-height:1.9;white-space:pre-wrap;font-size:16px;color:#d9e8ff}.readback{padding-top:15px;border-top:1px solid #30415c;margin-top:16px}.rowbar{display:flex;gap:4px;margin:14px 0;flex-wrap:wrap}.turn{flex:1;min-width:25px;height:38px;display:flex;align-items:center;justify-content:center;background:#263c5b;font-size:12px;border-radius:4px}.turn.summarized{background:#176755;color:#b9ffe9}.turn.recent{background:#224bb0;color:#e0eaff}.turn.current{background:#8b5b18;color:#fff0c8}.legend{font-size:12px;display:flex;gap:22px;flex-wrap:wrap;color:#a8b8ce}.legend b{color:#77dfbf}.speaker{border-left:3px solid #8dafff;padding:2px 0 2px 16px;margin-top:22px}.speaker p{font-size:17px}.speaker small{color:#96add0}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:10px 8px;border-bottom:1px solid #2b3d57;vertical-align:top;overflow-wrap:anywhere}th{color:#9aafcd;font-weight:normal}code{color:#7fd6ff;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65;max-height:460px;overflow:auto;background:#0a1424;padding:16px;border-radius:6px}details{margin-top:17px}summary{cursor:pointer;color:#9fc4ff;padding:8px 0}a{color:#9fc4ff}.checks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.check{font-size:14px;color:#9ae5cb}.check:before{content:"✓ ";color:#6cebb9}.footer{margin-top:25px;color:#8299ba;font-size:12px;line-height:1.8}.sources p{font-size:14px}#stage-subtitle{color:#b6c8e2}.pill{display:inline-block;background:#183a32;padding:5px 10px;color:#8de5c3;font-size:12px;border-radius:30px}.speech{display:flex;gap:10px;align-items:center}.hide{display:none!important}body.focus .muted,body.focus details,body.focus .footer{display:none}body.focus .speaker{background:#172b49;padding:12px 18px;border-radius:6px}body.focus main{max-width:1440px}.data-title{display:flex;gap:10px;justify-content:space-between;align-items:center}.tablewrap{overflow-x:auto}@media(max-width:850px){main{padding:20px 16px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}header{align-items:flex-start}h1{font-size:24px}button{padding:10px 12px}.turn{min-width:22px}.checks{grid-template-columns:1fr}}@media print{button,nav,details{display:none}.panel{break-inside:avoid}body{background:white;color:black}.panel{background:white;color:black}}
+</style></head>
+<body><main>
+<header><div><div class="tag">智慧校园办公助手 / 单会话记忆</div><h1>聊得更久，怎样记住前面的事？</h1><p style="color:#9bacc5;font-size:13px">真实运行回放 · 前置历史为预置样本；摘要和回答由真实模型生成。无需登录，可离线展示。</p></div><button id="focus">汇报模式</button></header>
+<nav aria-label="演示步骤"><button data-stage="0" class="active">① 完成20轮</button><button data-stage="1">② 第21轮：首次摘要</button><button data-stage="2">③ 第31轮：合并更新</button><button data-stage="3">④ 数据与代码证据</button></nav>
+<section aria-live="polite"><h2 id="stage-title"></h2><p id="stage-subtitle"></p>
+<div class="metrics"><div class="metric"><span>已完成问答</span><strong id="count"></strong></div><div class="metric"><span>累计摘要轮数</span><strong id="summarized"></strong></div><div class="metric"><span>当前会话摘要行数</span><strong id="rows"></strong></div><div class="metric"><span>回答时近期原文</span><strong id="recent"></strong></div></div>
+<div class="rowbar" id="timeline" aria-label="各轮记录的处理方式"></div><div class="legend"><span><b>绿色</b> 已摘要</span><span>蓝色：最近10轮原文</span><span>灰色：待摘要过渡原文</span><span>金色：当前提问</span></div>
+<div class="grid"><section class="panel"><div class="data-title"><h2 id="left-title"></h2><span class="pill" id="db-state"></span></div><div id="left-content"></div></section><section class="panel"><h2 id="right-title"></h2><div id="right-content"></div></section></div>
+<div class="speaker"><small>这一步你可以这样讲</small><p id="speech"></p></div>
+<div class="panel" id="proof"><h2>运行证据</h2><div id="checks" class="checks"></div><div class="tablewrap"><table><tbody id="metadata"></tbody></table></div><details><summary>查看第1～20轮预置对话</summary><div id="history"></div></details><details><summary>查看真实模型收到的摘要规则</summary><pre id="rules"></pre></details><details><summary>查看这一轮实际发给回答模型的完整消息</summary><pre id="prompt"></pre></details><details><summary>查看持久化的摘要原始字段</summary><pre id="row-json"></pre></details><p class="muted">这些按钮切换已完成运行的记录，不会重新请求模型。需要重新运行时执行项目脚本；原始证据另存于 evidence.json。</p></div>
+<div class="speech"><button id="previous">上一步</button><button id="next">下一步 →</button></div>
+<div class="footer" id="footer"></div>
+</section></main>
+<script type="application/json" id="evidence">__EVIDENCE_JSON__</script>
+<script>
+const data=JSON.parse(document.getElementById('evidence').textContent);
+let stage=0;
+const el=id=>document.getElementById(id);
+function text(id,value){el(id).textContent=value;}
+function para(parent,value,cls=''){const p=document.createElement('p');p.textContent=value;if(cls)p.className=cls;parent.appendChild(p);}
+function field(parent,key,value){const tr=document.createElement('tr');const th=document.createElement('th');th.textContent=key;const td=document.createElement('td');td.textContent=value;tr.append(th,td);parent.appendChild(tr);}
+const speeches=[
+ '这里已经准备了20轮问答。系统会保留最近10轮原文，等更早的内容凑满10轮后，再自动整理摘要。所以在第21轮请求发出前，数据库里还没有摘要。',
+ '第21轮请求准备上下文时，系统把第1到10轮交给模型生成摘要，并保存到数据库；第11到20轮仍使用原文。早期的蓝海编号已经不在近期原文中，回答仍能从摘要里找回来。',
+ '到了第31轮，第11到20轮也离开近期窗口。系统把这10轮与原摘要合并，更新同一条记录。最新确定的8分钟和C1-442进入摘要，原始聊天记录仍然保留。',
+ '这里同时展示数据库字段、模型实际输入和真实回答。summarized_turns表示已经处理的轮数，summarized_until_id记录处理位置。这次使用独立数据库，没有切换账号，也没有向真实聊天添加数据。'
+];
+function render(){
+ const current=stage===0?null:stage===1?data.first:data.second;
+ const row=current?.summary; const total=stage===0?20:current.number;
+ document.querySelectorAll('[data-stage]').forEach(b=>{b.classList.toggle('active',Number(b.dataset.stage)===stage);b.setAttribute('aria-current',Number(b.dataset.stage)===stage?'step':'false');});
+ text('stage-title',['① 触发前：20轮历史，摘要尚未生成','② 第21轮：第1～10轮形成第一份摘要','③ 第31轮：把第11～20轮合并进原摘要','④ 数据库、上下文与回答可以相互核对'][stage]);
+ text('stage-subtitle',['样本中的早期信息：清风、蓝海-7421、5分钟、A1-205。后续将安排更新为8分钟、C1-442。','项目现有 prepare_turn 自动选出旧批次，调用 update_summary 后拼接回答上下文。','同一会话只更新一行摘要；当前回答使用累计摘要与第21～30轮原文。','这是已有长期摘要链路的独立验证回放，不是给普通用户新增的记忆管理入口。'][stage]);
+ text('count',total);text('summarized',row?.summarized_turns||0);text('rows',current?current.state.summary_rows.length:0);text('recent','10轮');
+ el('timeline').replaceChildren();for(let i=1;i<=total;i++){const block=document.createElement('div');block.className='turn '+(row&&i<=row.summarized_turns?'summarized':current&&i===total?'current':'recent');if(!current&&i<=10)block.className='turn';block.textContent=i;block.title=`第${i}轮`;el('timeline').appendChild(block);}
+ el('left-content').replaceChildren();text('left-title',current?'此步骤的数据库摘要快照':'尚未生成摘要');text('db-state',current?'已持久化 · 真实模型':'摘要表：0行');
+ if(current){para(el('left-content'),row.summary,'summary');const table=document.createElement('table');const tbody=document.createElement('tbody');field(tbody,'summarized_turns',row.summarized_turns);field(tbody,'summarized_until_id',row.summarized_until_id);field(tbody,'session_id',row.session_id);table.appendChild(tbody);el('left-content').appendChild(table);}else{para(el('left-content'),'第1～10轮还未形成第一批摘要；第11～20轮是最近原文。点击下一步，查看第21轮实际触发后的结果。');para(el('left-content'),'前置对话是预置验收样本，未伪装成真实用户聊天。','muted');}
+ el('right-content').replaceChildren();text('right-title',current?'后续提问与真实回答':'早期条件和后续变更');
+ if(current){para(el('right-content'),'提问：'+current.question);const answer=document.createElement('div');answer.className='readback';para(answer,current.answer);el('right-content').appendChild(answer);para(el('right-content'),stage===1?'蓝海编号只存在于摘要；青山编号、8分钟和C1-442存在于近期原文。':'两组编号和最新安排已经进入累计摘要。近期原文不再包含第1～20轮的原始问题。','muted');}else{para(el('right-content'),'第2轮：蓝海-7421。第3～4轮：汇报5分钟，地点A1-205。');para(el('right-content'),'第14轮：新增近期编号青山-9824。第15～16轮：改为8分钟，地点C1-442。');para(el('right-content'),'第21轮只问问题，不再次给出这些答案。');}
+ text('speech',speeches[stage]);el('proof').classList.toggle('hide',stage===0);
+ el('checks').replaceChildren();for(const value of data.checks){const item=document.createElement('div');item.className='check';item.textContent=value;el('checks').appendChild(item);}
+ el('metadata').replaceChildren();field(el('metadata'),'隔离数据库',data.database);field(el('metadata'),'运行时间（北京时间）',data.generated_at);field(el('metadata'),'请求模型',data.model);field(el('metadata'),'处理链路','prepare_turn → update_summary → save_summary → _build_messages → stream_answer');
+ text('prompt',JSON.stringify(current?.messages||[],null,2));text('row-json',JSON.stringify(row||{},null,2));text('rules',JSON.stringify(current?.summary_request||[],null,2));
+ el('history').replaceChildren();data.before.records.forEach((r,i)=>{const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent=`第${i+1}轮 · ${r.user_message}`;details.appendChild(summary);para(details,'样本回复：'+r.output);el('history').appendChild(details);});
+ text('footer',data.notice+' ｜ 生成于 '+data.generated_at);el('previous').disabled=stage===0;el('next').disabled=stage===3;
+}
+document.querySelectorAll('[data-stage]').forEach(b=>b.addEventListener('click',()=>{stage=Number(b.dataset.stage);render();}));
+el('next').onclick=()=>{stage=Math.min(3,stage+1);render();window.scrollTo({top:0,behavior:'smooth'});};el('previous').onclick=()=>{stage=Math.max(0,stage-1);render();window.scrollTo({top:0,behavior:'smooth'});};
+el('focus').onclick=()=>{document.body.classList.toggle('focus');el('focus').textContent=document.body.classList.contains('focus')?'退出汇报模式':'汇报模式';};
+document.addEventListener('keydown',e=>{if(e.target.closest('button,input,textarea,select'))return;if(e.key==='ArrowRight'){stage=Math.min(3,stage+1);render();}if(e.key==='ArrowLeft'){stage=Math.max(0,stage-1);render();}});
+render();
+</script></body></html>
