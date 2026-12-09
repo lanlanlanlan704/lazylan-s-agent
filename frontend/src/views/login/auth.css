@@ -1,0 +1,219 @@
+/* 登录页与注册页共用的样式：深色科技大屏风，与数字孪生 / IOC 大屏视觉统一。
+   两个页面都用 <style scoped src="./auth.css"> 引入，各拿一份自己的作用域。 */
+
+.login-page {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0e1a;
+  overflow: hidden;
+}
+
+/* 网格背景 */
+.bg-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(56, 130, 246, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 130, 246, 0.08) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* 光晕 */
+.bg-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(120px);
+  opacity: 0.5;
+}
+.glow-1 {
+  width: 420px;
+  height: 420px;
+  background: #2563eb;
+  top: -120px;
+  left: -100px;
+}
+.glow-2 {
+  width: 360px;
+  height: 360px;
+  background: #06b6d4;
+  bottom: -100px;
+  right: -80px;
+}
+
+.login-card {
+  position: relative;
+  z-index: 1;
+  width: 400px;
+  padding: 40px 36px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 130, 246, 0.35);
+  border-radius: 12px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0 40px rgba(37, 99, 235, 0.25);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 32px;
+}
+.brand-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #2563eb, #06b6d4);
+  border-radius: 10px;
+}
+.brand-text h1 {
+  margin: 0;
+  font-size: 20px;
+  color: #e2e8f0;
+  font-weight: 600;
+}
+.brand-text p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #64748b;
+  letter-spacing: 0.5px;
+}
+
+.field {
+  margin-bottom: 18px;
+}
+.field label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+.field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px solid rgba(100, 116, 139, 0.4);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.field input::placeholder {
+  color: #475569;
+}
+.field input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+}
+
+/* 游客登录勾选框 */
+.visitor-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 16px;
+  font-size: 13px;
+  color: #94a3b8;
+  cursor: pointer;
+  user-select: none;
+}
+.visitor-toggle input {
+  width: 14px;
+  height: 14px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+/* 验证码一行：输入框 + 获取按钮 */
+.code-row {
+  display: flex;
+  gap: 8px;
+}
+.code-row input {
+  flex: 1;
+  min-width: 0;
+}
+.code-btn {
+  flex-shrink: 0;
+  padding: 0 14px;
+  font-size: 13px;
+  color: #e2e8f0;
+  background: rgba(37, 99, 235, 0.85);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+.code-btn:hover {
+  opacity: 0.9;
+}
+.code-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* 模拟通道下把验证码显示出来，方便演示 */
+.demo-code {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #fbbf24;
+}
+
+.error {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: #f87171;
+}
+
+.submit {
+  width: 100%;
+  padding: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #2563eb, #06b6d4);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  letter-spacing: 2px;
+  transition: opacity 0.2s;
+}
+.submit:hover {
+  opacity: 0.9;
+}
+.submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hint {
+  margin-top: 20px;
+  text-align: center;
+  font-size: 12px;
+  color: #475569;
+}
+
+/* 登录 / 注册互跳的链接 */
+.switch {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  font-size: 12px;
+  color: #60a5fa;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.switch:hover {
+  color: #93c5fd;
+}

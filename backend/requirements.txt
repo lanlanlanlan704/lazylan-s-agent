@@ -1,0 +1,31 @@
+fastapi==0.143.2
+uvicorn==0.54.0
+httpx==0.28.1
+python-dotenv==1.2.4
+sqlalchemy==2.1.5
+pytest==9.1.1
+python-docx==1.2.0
+openpyxl==3.1.5
+python-pptx==1.0.2
+pypdf==6.21.2
+python-multipart==0.0.32
+reportlab==5.1.0
+# 录取分数刷新要解析省考试院的 .xls 投档线表（BIFF 格式，xlrd 2.x 只支持 xls）
+xlrd==2.0.2
+
+numpy==2.5.4
+av==19.0.2
+sherpa-onnx==2.0.1
+
+lancedb==0.41.0
+pyarrow==26.0.1
+jieba==0.42.1
+# 新版 onnxruntime 在当前机器加载失败（DLL 初始化错误），固定 1.19.2
+onnxruntime==1.19.2
+tokenizers==0.23.3
+
+# 首次部署下载嵌入模型（python -m app.agent.knowledge.cli download）
+modelscope==1.40.3
+
+# MCP 客户端（天气工具走独立 server 进程；需 Python 3.10+，与后端一致）
+mcp==2.3.0
