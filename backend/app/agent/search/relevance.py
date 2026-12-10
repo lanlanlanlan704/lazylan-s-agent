@@ -1,5 +1,5 @@
-# 联网结果的相关性过滤：只保留与浙江科技大学相关的条目。
-# 不做过滤时，"图书馆几点关门"会搜回宁波、北京的图书馆时间，既误导模型又污染前端依据。
+# 联网结果的相关性过滤：只保留与浙江科技大学且与当前问题相关的条目。
+# 不做过滤时，"图书馆几点关门"会搜回宁波、北京的图书馆时间，或凑出无关校内新闻污染依据。
 
 import logging
 import re
@@ -30,6 +30,36 @@ OTHER_CITY_MARKERS = (
     "金华图书馆",
 )
 
+_STOPWORDS = frozenset(
+    {
+        "学校",
+        "请问",
+        "什么",
+        "哪个",
+        "哪些",
+        "哪里",
+        "在哪",
+        "怎么",
+        "怎样",
+        "如何",
+        "多少",
+        "多少钱",
+        "几点",
+        "何时",
+        "什么时候",
+        "有没有",
+        "是不是",
+        "可以",
+        "能不能",
+        "需要",
+        "应该",
+        "今天",
+        "明天",
+        "现在",
+        "一下",
+    }
+)
+
 
 def _text_of(item: dict) -> str:
     return " ".join(
@@ -37,27 +67,67 @@ def _text_of(item: dict) -> str:
     ).lower()
 
 
+def _topic_tokens(question: str) -> list[str]:
+    """提取提问中的核心主题词（剥离校名与常见疑问词），用于校验网页是否真的在回答该问题。"""
+    cleaned = (question or "").strip()
+    if not cleaned:
+        return []
+    for marker in SCHOOL_MARKERS:
+        cleaned = re.sub(re.escape(marker), " ", cleaned, flags=re.IGNORECASE)
+
+    tokens: list[str] = []
+    try:
+        import jieba
+
+        raw_tokens = jieba.lcut(cleaned)
+    except Exception:
+        raw_tokens = re.findall(r"[a-zA-Z0-9]{2,}|[\u4e00-\u9fff]{2,}", cleaned)
+
+    for tok in raw_tokens:
+        word = tok.strip().lower()
+        if len(word) < 2 or word in _STOPWORDS:
+            continue
+        if not re.search(r"[a-z0-9\u4e00-\u9fff]", word):
+            continue
+        if word not in tokens:
+            tokens.append(word)
+    return tokens
+
+
+def _matches_topic(text: str, tokens: list[str]) -> bool:
+    if not tokens:
+        return True
+    for tok in tokens:
+        if tok in text:
+            return True
+        if len(tok) >= 4:
+            for idx in range(len(tok) - 1):
+                if tok[idx : idx + 2] in text:
+                    return True
+    return False
+
+
 def is_relevant(item: dict, question: str = "") -> bool:
     """判断一条搜索结果是否可以作为浙科相关的依据。
 
     规则（宁可少留不可错留）：
-    1. 文本里命中校名 / 校区关键词 → 相关；
-    2. 命中"其它城市图书馆"这类明确外校/外地机构 → 不相关；
-    3. 问题里明确提到学校（本校 / 浙科 / 小和山等）时，结果也必须至少命中考勤标记；
-    4. 其余无法判断的，视为不相关——学校专属问题不拿外地信息充数。
+    1. 命中其它城市机构且不含本校关键词 → 不相关；
+    2. 文本里必须命中校名/校区关键词；
+    3. 当问题可提取出主题实词时，结果标题/摘要必须至少命中其中一个主题词，
+       防止"浙江科技大学运动会新闻"污染宿舍/制度等无关提问的依据。
     """
     text = _text_of(item)
-    asked_about_school = any(marker.lower() in (question or "").lower() for marker in SCHOOL_MARKERS)
+    has_school = any(marker.lower() in text for marker in SCHOOL_MARKERS)
 
-    if any(marker.lower() in text for marker in SCHOOL_MARKERS):
-        return True
-    if any(marker.lower() in text for marker in OTHER_CITY_MARKERS):
+    if any(marker.lower() in text for marker in OTHER_CITY_MARKERS) and not has_school:
         return False
-    if asked_about_school:
+    if not has_school:
         return False
-    # 问题没提学校、结果也没命中任何城市机构：保守起见仍不采用，
-    # 因为本模块只回答校园问题，外地通用信息由模型自带常识覆盖。
-    return False
+
+    tokens = _topic_tokens(question)
+    if tokens and not _matches_topic(text, tokens):
+        return False
+    return True
 
 
 def filter_results(results: list[dict], question: str = "") -> list[dict]:

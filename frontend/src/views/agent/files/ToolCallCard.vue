@@ -51,6 +51,17 @@ const LABELS = {
   schedule_enroll: '选课',
   schedule_enroll_many: '批量选课',
   schedule_drop: '退课',
+  // 知识库 / 联网 / 记忆 / 历史 / 录取 / 天气
+  search_knowledge: '检索知识库',
+  search_web: '联网搜索',
+  remember: '记录记忆',
+  list_sessions: '翻阅会话目录',
+  search_history: '搜索历史对话',
+  read_session_summary: '查看会话摘要',
+  read_history: '查阅历史原文',
+  admission_scores: '查询录取分数',
+  get_weather: '查询实时天气',
+  get_forecast: '查询天气预报',
   // 界面动作：导航卡片另有单独展示，这里只给个名字
   open_ui: '定位界面位置'
 }

@@ -99,3 +99,51 @@ def test_parse_completion_shapes_like_stream():
 
     assert text == "改好了"
     assert calls[0]["function"]["name"] == "read_document"
+
+
+def test_stream_extracts_reasoning_content_and_think_tags():
+    chunks = [
+        'data: {"choices":[{"delta":{"reasoning_content":"先查"}}]}',
+        'data: {"choices":[{"delta":{"content":"<think>再想"}}]}',
+        'data: {"choices":[{"delta":{"content":"</think>结果"}}]}',
+        "data: [DONE]",
+    ]
+
+    async def _gather():
+        thinking = []
+        text = []
+        end = None
+        async for ev in iter_stream_events(_lines(*chunks)):
+            if ev["type"] == "thinking":
+                thinking.append(ev["text"])
+            elif ev["type"] == "text":
+                text.append(ev["text"])
+            else:
+                end = ev
+        return "".join(thinking), "".join(text), end
+
+    thinking, text, end = run(_gather())
+    assert thinking == "先查再想"
+    assert text == "结果"
+    assert end["thinking"] == "先查再想"
+    assert end["text"] == "结果"
+
+
+def test_parse_completion_full_extracts_thinking():
+    from app.agent.documents.stream import parse_completion_full
+
+    body = {
+        "choices": [
+            {
+                "message": {
+                    "reasoning_content": "先想一步",
+                    "content": "<think>再想一步</think>最终结论",
+                    "tool_calls": [],
+                }
+            }
+        ]
+    }
+    text, thinking, calls = parse_completion_full(body)
+    assert text == "最终结论"
+    assert thinking == "先想一步再想一步"
+    assert calls == []

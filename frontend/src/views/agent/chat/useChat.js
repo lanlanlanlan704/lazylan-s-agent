@@ -183,13 +183,22 @@ export function useChat() {
       }
     }
     // 图片先用本地预览，发送瞬间就能和文字一起显示
-    streaming.value = { question: displayText, text: '', images: previews || [], stopped: false }
+    streaming.value = {
+      question: displayText,
+      text: '',
+      thinking: '',
+      tools: [],
+      images: previews || [],
+      stopped: false
+    }
     controller = new AbortController()
     sendingPromise = new Promise((resolve) => {
       finishSending = resolve
     })
 
     let answer = ''
+    let thinkingText = ''
+    const tools = []
     // 本轮的界面动作：卡片先以"正在打开"出现，执行完更新状态
     const uiActions = []
     const fallbackAttachments = imageIds.map((fileId, index) => ({
@@ -209,9 +218,32 @@ export function useChat() {
         onStart: (data) => {
           turnId = data.id
         },
+        onThinking: (piece) => {
+          thinkingText += piece
+          if (streaming.value) streaming.value.thinking = thinkingText
+        },
         onToken: (piece) => {
           answer += piece
           if (streaming.value) streaming.value.text = answer
+        },
+        onToolCall: (data) => {
+          tools.push({ id: data.id, name: data.name, ok: null, summary: '正在执行…' })
+          if (streaming.value) streaming.value.tools = [...tools]
+        },
+        onToolResult: (data) => {
+          const item = tools.find((entry) => entry.id && entry.id === data.id)
+          if (item) {
+            item.ok = data.ok
+            item.summary = data.summary || (data.ok ? '完成' : '失败')
+          } else {
+            tools.push({
+              id: data.id || '',
+              name: data.name,
+              ok: data.ok,
+              summary: data.summary || ''
+            })
+          }
+          if (streaming.value) streaming.value.tools = [...tools]
         },
         onUiAction: (data) => {
           // 后端一推就执行：回答还在流式输出，界面已经在动了
@@ -243,7 +275,10 @@ export function useChat() {
             id: data.id,
             user_message: displayText,
             output: answer,
+            thinking: data.thinking ?? thinkingText,
+            tools: data.tools ?? [...tools],
             sources: data.sources || [],
+            grounding: data.grounding || null,
             attachments: data.attachments || fallbackAttachments,
             uiActions
           })
@@ -263,6 +298,8 @@ export function useChat() {
               id: null,
               user_message: displayText,
               output: answer || null,
+              thinking: thinkingText,
+              tools: [...tools],
               attachments: fallbackAttachments,
               uiActions
             })
@@ -281,6 +318,8 @@ export function useChat() {
             id: null,
             user_message: displayText,
             output: answer || null,
+            thinking: thinkingText,
+            tools: [...tools],
             attachments: fallbackAttachments,
             uiActions
           })
@@ -294,6 +333,8 @@ export function useChat() {
           id: null,
           user_message: displayText,
           output: answer || null,
+          thinking: thinkingText,
+          tools: [...tools],
           attachments: fallbackAttachments,
           stopped,
           uiActions

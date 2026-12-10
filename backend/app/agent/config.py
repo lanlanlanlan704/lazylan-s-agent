@@ -43,6 +43,36 @@ def get_llm_settings() -> dict:
     }
 
 
+def llm_temperature() -> float:
+    """通用对话与写作的默认采样温度，限制在 0.0～2.0。"""
+    try:
+        value = float(os.getenv("LLM_TEMPERATURE", "0.2"))
+    except ValueError:
+        value = 0.2
+    return max(0.0, min(2.0, value))
+
+
+def llm_fact_temperature() -> float:
+    """事实问答（知识库 / 排课 / 录取 / 天气）的保守采样温度，限制在 0.0～2.0。"""
+    try:
+        value = float(os.getenv("LLM_FACT_TEMPERATURE", "0.1"))
+    except ValueError:
+        value = 0.1
+    return max(0.0, min(2.0, value))
+
+
+def grounding_check_enabled() -> bool:
+    """是否开启回答后验核查（检查具体数字/房间/电话是否在参考资料中出现），默认开启。"""
+    value = os.getenv("GROUNDING_CHECK_ENABLED", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def grounding_append_warning() -> bool:
+    """回答后验核查发现未核实硬事实时，是否在回答末尾附加提醒，默认开启。"""
+    value = os.getenv("GROUNDING_APPEND_WARNING", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
 def web_search_enabled() -> bool:
     """联网搜索开关，默认开启。"""
     value = os.getenv("WEB_SEARCH_ENABLED", "1").strip().lower()
@@ -668,11 +698,11 @@ def knowledge_table_window_rows() -> int:
 
 
 def knowledge_low_confidence_score() -> float:
-    """重排最高分低于该值时标记低置信，供对话衔接联网搜索。"""
+    """重排最高分低于该值时标记低置信（需高于 RERANK_MIN_SCORE 才能命中边界文档）。"""
     try:
-        value = float(os.getenv("KNOWLEDGE_LOW_CONFIDENCE_SCORE", "0.005"))
+        value = float(os.getenv("KNOWLEDGE_LOW_CONFIDENCE_SCORE", "0.08"))
     except ValueError:
-        value = 0.005
+        value = 0.08
     return max(0.0, min(1.0, value))
 
 
@@ -696,6 +726,18 @@ def knowledge_archive_fallback() -> bool:
 def knowledge_rewrite_enabled() -> bool:
     """检索为空时是否让模型改写问题再试，默认开启（模型未配置时自动跳过）。"""
     value = os.getenv("KNOWLEDGE_REWRITE_ENABLED", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def knowledge_rewrite_on_rerank_empty() -> bool:
+    """第一轮候选被重排全部淘汰后，是否触发一次向量改写兜底，默认开启。"""
+    value = os.getenv("KNOWLEDGE_REWRITE_ON_RERANK_EMPTY", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def knowledge_tool_enabled() -> bool:
+    """是否把知识库/联网检索交给模型按需调工具触发，默认开启。"""
+    value = os.getenv("KNOWLEDGE_TOOL_ENABLED", "1").strip().lower()
     return value not in {"0", "false", "no", "off"}
 
 

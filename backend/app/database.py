@@ -59,6 +59,10 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=get_engine())
 
+    from app.agent.chat import store as chat_store
+
+    chat_store.ensure_record_columns()
+
     departments.ensure_departments()
     departments.ensure_profile_columns()
 

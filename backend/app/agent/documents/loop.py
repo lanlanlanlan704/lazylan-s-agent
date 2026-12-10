@@ -1,27 +1,49 @@
 # Agent 循环：模型决定调哪些工具，后端执行后把结果回灌，直到模型不再调用。
 # 只依赖 httpx 与 agent 配置，不碰 FastAPI。
 
+from contextvars import ContextVar
 import logging
 from typing import AsyncIterator
 
 import httpx
 
+from app.agent import config
 from app.agent.config import get_llm_settings, tool_call_mode
 from app.agent.documents import registry
-from app.agent.documents.stream import iter_stream_events, parse_completion
+from app.agent.documents.stream import iter_stream_events, parse_completion_full
 
 logger = logging.getLogger(__name__)
 
 # 不产生修改的工具；其余工具一旦成功执行，就认为本轮产出了新版本
 READ_ONLY_TOOLS = {"list_documents", "read_document", "pdf_read_text"}
 
+# 本轮对话的采样温度覆盖（事实问答使用更保守的 LLM_FACT_TEMPERATURE），由流式路由设置并清理
+_turn_temperature: ContextVar[float | None] = ContextVar("loop_turn_temperature", default=None)
 
-def _payload(messages: list[dict], tools: list[dict], stream: bool) -> dict:
+
+def set_turn_temperature(value: float | None) -> None:
+    """设置本轮工具循环的采样温度覆盖；传 None 恢复默认配置。"""
+    _turn_temperature.set(value)
+
+
+def _effective_temperature(temperature: float | None = None) -> float:
+    if temperature is not None:
+        return temperature
+    ctx = _turn_temperature.get()
+    return config.llm_temperature() if ctx is None else ctx
+
+
+def _payload(
+    messages: list[dict],
+    tools: list[dict],
+    stream: bool,
+    temperature: float | None = None,
+) -> dict:
     settings = get_llm_settings()
     payload = {
         "model": settings["model"],
         "messages": messages,
-        "temperature": 0.2,
+        "temperature": _effective_temperature(temperature),
         "stream": stream,
     }
     if tools:
@@ -42,48 +64,76 @@ def _endpoint() -> tuple[str, dict, float]:
     return url, headers, settings["timeout"]
 
 
-async def _stream_round(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]:
+async def _stream_round(
+    messages: list[dict],
+    tools: list[dict],
+    temperature: float | None = None,
+) -> AsyncIterator[dict]:
     """一轮流式调用：边产出 token 事件，最后产出一个 __end 事件。"""
     url, headers, timeout = _endpoint()
     async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", url, headers=headers, json=_payload(messages, tools, True)) as resp:
+        async with client.stream(
+            "POST", url, headers=headers, json=_payload(messages, tools, True, temperature)
+        ) as resp:
             resp.raise_for_status()
             async for event in iter_stream_events(resp.aiter_lines()):
-                if event["type"] == "text":
+                if event["type"] == "thinking":
+                    yield {"event": "thinking", "data": {"text": event["text"]}}
+                elif event["type"] == "text":
                     yield {"event": "token", "data": {"text": event["text"]}}
                 else:
-                    yield {"event": "__end", "data": {"text": event["text"], "tool_calls": event["tool_calls"]}}
+                    yield {
+                        "event": "__end",
+                        "data": {
+                            "text": event["text"],
+                            "thinking": event.get("thinking", ""),
+                            "tool_calls": event["tool_calls"],
+                        },
+                    }
 
 
-async def _blocking_round(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]:
+async def _blocking_round(
+    messages: list[dict],
+    tools: list[dict],
+    temperature: float | None = None,
+) -> AsyncIterator[dict]:
     """一轮非流式调用，形状与 _stream_round 一致（降级路径）。"""
     url, headers, timeout = _endpoint()
     async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(url, headers=headers, json=_payload(messages, tools, False))
+        resp = await client.post(
+            url, headers=headers, json=_payload(messages, tools, False, temperature)
+        )
         resp.raise_for_status()
         body = resp.json()
 
-    text, calls = parse_completion(body)
+    text, thinking, calls = parse_completion_full(body)
+    if thinking:
+        yield {"event": "thinking", "data": {"text": thinking}}
     if text:
         yield {"event": "token", "data": {"text": text}}
-    yield {"event": "__end", "data": {"text": text, "tool_calls": calls}}
+    yield {"event": "__end", "data": {"text": text, "thinking": thinking, "tool_calls": calls}}
 
 
-async def _round(messages: list[dict], tools: list[dict]) -> AsyncIterator[dict]:
+async def _round(
+    messages: list[dict],
+    tools: list[dict],
+    temperature: float | None = None,
+) -> AsyncIterator[dict]:
     mode = tool_call_mode() # 默认流式
+    kwargs = {"temperature": temperature} if temperature is not None else {}
     if mode == "nonstream":
-        async for event in _blocking_round(messages, tools):
+        async for event in _blocking_round(messages, tools, **kwargs):
             yield event
         return
 
     try:
-        async for event in _stream_round(messages, tools):
+        async for event in _stream_round(messages, tools, **kwargs):
             yield event
     except Exception:
         if mode != "auto":
             raise
         logger.warning("流式工具调用失败，降级为非流式", exc_info=True)
-        async for event in _blocking_round(messages, tools):
+        async for event in _blocking_round(messages, tools, **kwargs):
             yield event
 
 
@@ -92,6 +142,7 @@ async def run_turn(
     tools: list[dict] | None = None,
     cancel=None,
     before_round=None,
+    temperature: float | None = None,
 ) -> AsyncIterator[dict]:
     """跑完一轮对话，产出 token / tool_call / tool_result / done / error 事件。
 
@@ -120,7 +171,8 @@ async def run_turn(
         text = ""  # 用来记录这一轮大模型说的话
         calls: list[dict] = []  # calls用来记录这一轮大模型准备调用的全部tool清单
         try:
-            async for event in _round(messages, used_tools):
+            round_kwargs = {"temperature": temperature} if temperature is not None else {}
+            async for event in _round(messages, used_tools, **round_kwargs):
                 if event["event"] == "__end":
                     text = event["data"]["text"]   # 大模型在这一轮思考中，最终说出来的“话”。如果大模型决定调用工具，它通常会先说一句话，再调用工具
                     calls = event["data"]["tool_calls"]  # 这是大模型这一轮决定要调用的工具清单

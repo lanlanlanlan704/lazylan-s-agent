@@ -48,6 +48,10 @@ _session_id: ContextVar[str] = ContextVar("doc_session_id", default="")
 # 默认值必须是 None 而不是 []：可变默认对象会被所有上下文共享。
 # 专门用来记录当前这一轮对话里，系统新建了哪些文件。
 _created_files: ContextVar[list | None] = ContextVar("doc_created_files", default=None)
+# 本轮通过检索工具收集到的候选依据（按 ref -> source dict 登记，供最终引用过滤）。
+_turn_sources: ContextVar[dict | None] = ContextVar("turn_sources", default=None)
+# 本轮检索工具返回给模型的文本依据（按 ref -> 原文文本登记，仅内存留存用于后验核查，不落库）。
+_turn_evidence: ContextVar[dict | None] = ContextVar("turn_evidence", default=None)
 
 # 全局工具花名册：存放所有已登记的工具信息（键为工具名，值为说明书与真实函数），供大模型选择和底层调度执行。
 TOOLS: dict[str, dict] = {}
@@ -143,6 +147,61 @@ def remember_created(file_id: str) -> None:
 def created_files() -> list[str]:
     """本轮已经新建的文件 ID，按创建顺序。"""
     return list(_created_files.get() or [])
+
+
+def reset_turn_sources() -> None:
+    """开启一轮对话时清空候选依据与后验核查原文登记表。"""
+    _turn_sources.set({})
+    _turn_evidence.set({})
+
+
+def register_turn_source(
+    prefix: str,
+    source: dict,
+    evidence_text: str | None = None,
+) -> str:
+    """登记一条本轮检索工具命中的候选依据，返回稳定编号（如 K1 / W1）。
+
+    同一 doc_id 或 url 在同轮多跳检索中复用已有编号，避免重复展示。
+    可选的 evidence_text 仅保存在内存 ContextVar 中供回答后验核查，不进入前端 sources。
+    """
+    current = _turn_sources.get()
+    if current is None:
+        current = {}
+        _turn_sources.set(current)
+    evidence_map = _turn_evidence.get()
+    if evidence_map is None:
+        evidence_map = {}
+        _turn_evidence.set(evidence_map)
+
+    doc_id = source.get("doc_id")
+    url = source.get("url")
+    for ref, existing in current.items():
+        if doc_id and existing.get("doc_id") == doc_id:
+            if evidence_text is not None and ref not in evidence_map:
+                evidence_map[ref] = evidence_text
+            return ref
+        if url and existing.get("url") == url:
+            if evidence_text is not None and ref not in evidence_map:
+                evidence_map[ref] = evidence_text
+            return ref
+
+    count = sum(1 for ref in current if ref.startswith(prefix))
+    ref = f"{prefix}{count + 1}"
+    current[ref] = {"ref": ref, **source}
+    if evidence_text is not None:
+        evidence_map[ref] = evidence_text
+    return ref
+
+
+def turn_sources() -> dict[str, dict]:
+    """读取本轮通过检索工具收集到的全部候选依据（ref -> source dict）。"""
+    return dict(_turn_sources.get() or {})
+
+
+def turn_evidence() -> dict[str, str]:
+    """读取本轮检索工具返回给模型的原文文本（ref -> text），仅供后验核查使用。"""
+    return dict(_turn_evidence.get() or {})
 
 
 # 解析文件ID替身：如果存在重定向记录且能查到，返回工作副本ID；否则原样返回传入的原始ID。
