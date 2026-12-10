@@ -2,6 +2,7 @@
 # 文档内容只放已在项目资料中出现的事实，避免 Agent 把编造内容当真。
 
 import logging
+import re
 import time
 
 from app.agent import config
@@ -16,6 +17,24 @@ from app.agent.knowledge import (
 from app.agent.knowledge.data import KNOWLEDGE_BASE
 
 logger = logging.getLogger(__name__)
+
+# 小和山校区合法楼名代码白名单（见接口契约 §0.5）
+VALID_BUILDING_CODES = frozenset(
+    {"A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C1", "C2", "LAB", "IC", "ADM", "CLK"}
+)
+_UPPER_BUILDING_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z]\d(?![A-Za-z0-9])")
+_LOWER_BUILDING_RE = re.compile(
+    r"(?<![A-Za-z0-9])([a-z]\d)(?=\s*(?:[-—–]\s*\d{3,4}|(?:教学|实验|综合)?楼))"
+)
+
+
+def has_invalid_building_code(question: str) -> bool:
+    """判断提问中是否出现不在校区楼宇白名单内的楼名代码（如 Z9 / A5）。"""
+    raw = question or ""
+    candidates = _UPPER_BUILDING_RE.findall(raw) + [
+        item.upper() for item in _LOWER_BUILDING_RE.findall(raw)
+    ]
+    return any(code not in VALID_BUILDING_CODES for code in candidates)
 
 
 def _visible(doc: dict, role: str | None) -> bool:
@@ -255,8 +274,10 @@ def _search_impl(
 
     `role` 用于过滤受限文档（例如宿舍内部信息只对校内账号开放）。
     不传 role 时按“未识别身份”处理，受限文档不会返回。
-    返回前按版本优先级过滤，并按字符预算裁剪父块。
+    返回前按版本优先级过滤，并按字符预算裁剪父块；命中非法楼名代码时直接返回空。
     """
+    if has_invalid_building_code(question):
+        return []
     limit = limit or config.knowledge_top_k()
     target_year = versions.extract_target_year(question) if _versions_on() else None
     user_grade = user_grade if _versions_on() else None
@@ -380,7 +401,12 @@ def _doc_chunks(doc: dict) -> list[dict]:
     if chunks:
         return chunks
     content = doc.get("content", "")
-    return [{"chunk_index": 0, "content": content, "score": doc.get("score", 0.0)}] if content else []
+    if not content:
+        return []
+    chunk = {"chunk_index": 0, "content": content}
+    if "score" in doc:
+        chunk["score"] = doc["score"]
+    return [chunk]
 
 
 def _parent_key(doc: dict, chunk: dict) -> str:
@@ -524,24 +550,30 @@ def _rerank(question: str, docs: list[dict], limit: int) -> list[dict]:
             continue
         doc = by_id[did]
         doc["score"] = float(score)
-        _fill_parent_scores(doc)
+        _fill_parent_scores(doc, reranked=True)
         result.append(doc)
     return result[:limit]
 
 
-def _fill_parent_scores(doc: dict) -> None:
-    """父块得分取其下最高子块分；文档分取最高父块分。"""
+def _fill_parent_scores(doc: dict, *, reranked: bool = False) -> None:
+    """父块得分取其下最高子块分；文档分取最高父块分。仅重排打分后按重排阈值判定低置信。"""
     chunks = _doc_chunks(doc)
+    has_numeric_score = "score" in doc or any(
+        "rerank_score" in chunk or "score" in chunk for chunk in chunks
+    )
     parents: dict[str, float] = {}
     for chunk in chunks:
         chunk["parent_id"] = _parent_key(doc, chunk)
         chunk["parent_index"] = chunk.get("parent_index", 0)
+        if not has_numeric_score:
+            continue
         score = float(chunk.get("rerank_score", chunk.get("score", 0.0)))
         parents[chunk["parent_id"]] = max(parents.get(chunk["parent_id"], -1.0), score)
     doc["parent_scores"] = parents
-    if parents:
-        doc["score"] = max(doc.get("score", 0.0), max(parents.values()))
-        doc["low_confidence"] = doc["score"] < config.knowledge_low_confidence_score()
+    if has_numeric_score and parents:
+        doc["score"] = max(float(doc.get("score", 0.0)), max(parents.values()))
+        if reranked:
+            doc["low_confidence"] = doc["score"] < config.knowledge_low_confidence_score()
 
 
 def _citation(record: dict) -> dict:

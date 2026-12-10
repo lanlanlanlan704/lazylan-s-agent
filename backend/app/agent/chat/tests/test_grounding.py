@@ -91,9 +91,9 @@ def test_verify_grounding_flags_invented_room_phone_and_score():
 
 
 def test_verify_grounding_ignores_claims_from_user_question_and_refusals():
-    # 用户自己提的 C1 999 且模型明确拒答时，不误报未核实
+    # 用户自己提的 C1 999 且模型明确拒答时，不误报未核实（含“未查到”及“999 房间”写法变化）
     res = grounding.verify_grounding(
-        "知识库中没有查到 C1 999 实验室的信息，建议通过学校官方渠道核实。",
+        "未查到 C1 999 房间属于哪个实验室，建议通过学校官方渠道核实。",
         [],
         context_texts=["C1 999 是什么实验室？"],
         active=True,

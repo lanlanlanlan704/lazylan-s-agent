@@ -196,8 +196,12 @@ def verify_grounding(
     for claim in claims:
         if _claim_supported(claim, norm_evidence, digits_evidence):
             verified.append(claim)
-        elif _claim_supported(claim, norm_context, digits_context):
-            # 用户在当前问题或历史对话里自己提供的实体，不视为模型编造
+        elif _claim_supported(claim, norm_context, digits_context) or (
+            _STANDALONE_ROOM_RE.fullmatch(claim.strip())
+            and _digits_only(claim)
+            and _contains_bounded(digits_context, _digits_only(claim))
+        ):
+            # 用户在当前问题或历史对话里自己提供的实体（含简写房号如 "C1 999" -> "999 房间"），不视为模型编造
             continue
         else:
             unverified.append(claim)
