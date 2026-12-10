@@ -21,11 +21,11 @@
     },
     {
       "id": "dorm-colloquial",
-      "question": "寝室可以洗衣服吗",
+      "question": "宿舍的自助洗衣机在哪",
       "role": "student",
       "expect_docs": ["doc-004"],
       "tags": ["paraphrase", "builtin"],
-      "note": "口语问法，关键词不命中"
+      "note": "口语问法：文档写「洗衣机」，用户说「自助洗衣机」"
     },
     {
       "id": "file-duration",

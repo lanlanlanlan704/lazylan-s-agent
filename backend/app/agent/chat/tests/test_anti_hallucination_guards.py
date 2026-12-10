@@ -36,7 +36,7 @@ def test_knowledge_tool_empty_and_low_confidence_include_notice(monkeypatch):
     )
     low_res = registry.execute("search_knowledge", {"query": "模糊查询"})
     assert low_res["ok"] is True
-    assert "置信度较低" in low_res["notice"]
+    assert "低置信度" in low_res["notice"]
     assert "C1" not in registry.turn_evidence()  # 前缀应为 K1
     assert "弱相关文件" in registry.turn_evidence()["K1"]
 
@@ -70,6 +70,7 @@ def test_rerank_empty_triggers_vector_rewrite_fallback(monkeypatch):
         return []
 
     monkeypatch.setattr(knowledge_service, "_search_once", fake_search_once)
+    monkeypatch.setattr(knowledge_service.store, "fts_ready", lambda: False)
     monkeypatch.setattr(reranker, "enabled", lambda: True)
 
     def fake_score_pairs(query, texts):
@@ -106,3 +107,56 @@ def test_temperature_configurable_and_loop_override(monkeypatch):
     )
     assert default_payload["temperature"] == 0.35
     assert fact_payload["temperature"] == 0.05
+
+
+def test_invalid_building_code_blocked_before_search(monkeypatch):
+    """不在校区白名单内的 [A-Z]\\d 楼宇代码应在检索前直接判空，不影响合法代码与普通数字词。"""
+    called: list[str] = []
+
+    def fake_search_once(question, limit, role, department_id, target_year=None, user_grade=None, compare=False):
+        called.append(question)
+        return [{"doc_id": "doc-001", "title": "楼宇", "content": "C1 442", "score": 0.9}]
+
+    monkeypatch.setattr(knowledge_service, "_search_once", fake_search_once)
+    monkeypatch.setattr(knowledge_service.store, "fts_ready", lambda: False)
+
+    assert knowledge_service.search("小和山校区 Z9 教学楼几点关门") == []
+    assert knowledge_service.search("z9教学楼在哪") == []
+    assert knowledge_service.search("A5-201 是什么实验室") == []
+    assert called == []
+
+    # 合法楼宇代码（C1、A3）与非楼宇词（GPT4）正常放行检索
+    assert len(knowledge_service.search("C1 442 是什么实验室")) == 1
+    assert len(knowledge_service.search("A3 是什么楼")) == 1
+    assert len(knowledge_service.search("GPT4 怎么用")) == 1
+    assert len(called) == 3
+
+    # 工具层对非法楼名代码给出明确白名单提示
+    res = registry.execute("search_knowledge", {"query": "Z9 教学楼几点关门"})
+    assert res["total"] == 0
+    assert "白名单" in res["notice"]
+    assert "[[CITE:NONE]]" in res["notice"]
+
+
+def test_resolve_turn_sources_blocks_explicit_low_confidence_and_refusal():
+    """即使模型显式输出 [[CITE:K2]]，只要 K2 本身低置信或回答已拒答，代码层必须硬拦截。"""
+    from app.agent.chat.citations import resolve_turn_sources
+
+    candidates = {
+        "K1": {"ref": "K1", "doc_id": "doc-001", "title": "强相关", "low_confidence": False},
+        "K2": {"ref": "K2", "doc_id": "doc-003", "title": "低置信噪声", "low_confidence": True},
+    }
+
+    assert resolve_turn_sources(candidates, ["K2"], "大概在五楼。") == []
+    assert [s["doc_id"] for s in resolve_turn_sources(candidates, ["K1", "K2"], "在 C1 442。")] == ["doc-001"]
+    assert resolve_turn_sources(candidates, ["K1"], "知识库中没有相关信息，无法确定。") == []
+
+
+def test_prompts_enforce_direct_answer_and_strict_low_confidence():
+    from app.agent.chat import service as chat_service
+
+    assert "不等于" in chat_service.SYSTEM_PROMPT
+    assert "逐字核对" in knowledge_tools.KNOWLEDGE_TOOL_HINT
+    assert "[[CITE:NONE]]" in knowledge_tools.KNOWLEDGE_TOOL_HINT
+    assert "不算命中" in search_tools.SEARCH_TOOL_HINT or "不算回答" in search_tools.SEARCH_TOOL_HINT
+    assert "[[CITE:NONE]]" in search_tools.SEARCH_TOOL_HINT

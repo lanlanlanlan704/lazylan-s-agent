@@ -9,7 +9,9 @@ _MAX_TAG_LEN = 128
 REFUSAL_MARKERS = (
     "没有相关信息",
     "没有查询到",
+    "没有查到",
     "未查询到",
+    "未查到",
     "未找到",
     "没有找到",
     "未能查到",
@@ -110,11 +112,12 @@ def resolve_turn_sources(
 ) -> list[dict]:
     """按模型实际引用过滤候选依据。
 
+    - 若回答明确表示未查到/无法确定（即使误带了引用标签）→ 返回 `[]`；
     - 若模型显式输出了 `[[CITE:NONE]]` → 返回 `[]`；
-    - 若模型输出了 `[[CITE:K1,W1]]` → 仅返回对应 ref 的条目（保持顺序、去重）；
-    - 若模型未输出引用标记：回答明确表示未查到/无法确定则返回 `[]`，否则过滤掉低置信噪声。
+    - 若模型输出了 `[[CITE:K1,W1]]` → 仅保留非 `low_confidence` 的对应条目（显式引用也不得放行低置信噪声）；
+    - 若模型未输出引用标记：同样过滤掉 `low_confidence` 噪声。
     """
-    if not candidates:
+    if not candidates or is_refusal(answer_text):
         return []
 
     if cited_refs is not None:
@@ -123,13 +126,11 @@ def resolve_turn_sources(
         selected: list[dict] = []
         seen: set[str] = set()
         for ref in cited_refs:
-            if ref in candidates and ref not in seen:
+            item = candidates.get(ref)
+            if item and ref not in seen and not item.get("low_confidence"):
                 seen.add(ref)
-                selected.append(_clean_source(candidates[ref]))
+                selected.append(_clean_source(item))
         return selected
-
-    if is_refusal(answer_text):
-        return []
 
     return [
         _clean_source(item)
