@@ -56,6 +56,7 @@ def evaluate(cases: list[dict], limit: int = 5) -> dict:
                 "rank": rank,
                 "failure": failure,
                 "restricted": "restricted" in (case.get("tags") or []),
+                "anti_hallucination": "anti-hallucination" in (case.get("tags") or []),
                 "leaked": leaked,
                 "ms": round(elapsed_ms, 1),
             }
@@ -64,6 +65,7 @@ def evaluate(cases: list[dict], limit: int = 5) -> dict:
     answerable = [item for item in checks if item["expect"]]
     empty_cases = [item for item in checks if not item["expect"]]
     restricted = [item for item in checks if item["restricted"]]
+    trap_cases = [item for item in checks if item["anti_hallucination"]]
 
     total = len(checks)
     hits_at_1 = sum(1 for item in answerable if item["rank"] == 1)
@@ -78,12 +80,19 @@ def evaluate(cases: list[dict], limit: int = 5) -> dict:
         if empty_cases
         else 0.0
     )
+    trap_pass = (
+        sum(1 for item in trap_cases if item["ok"]) / len(trap_cases)
+        if trap_cases
+        else 1.0
+    )
     leak = sum(1 for item in checks if item["leaked"])
 
     return {
         "total": total,
         "answerable": len(answerable),
         "empty_cases": len(empty_cases),
+        "anti_hallucination_cases": len(trap_cases),
+        "anti_hallucination_pass_rate": round(trap_pass, 3),
         "recall@1": round(hits_at_1 / len(answerable), 3) if answerable else 0.0,
         f"recall@{limit}": round(hits_at_k / len(answerable), 3) if answerable else 0.0,
         "mrr": round(mrr, 3),

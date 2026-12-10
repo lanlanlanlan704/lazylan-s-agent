@@ -112,3 +112,15 @@ def test_load_cases_skips_disabled(tmp_path):
     cases = eval_mod.load_cases(path)
 
     assert [case["id"] for case in cases] == ["a"]
+
+
+def test_default_eval_cases_include_anti_hallucination_traps_and_score_pass_rate(monkeypatch):
+    cases = eval_mod.load_cases()
+    traps = [c for c in cases if "anti-hallucination" in (c.get("tags") or [])]
+    assert len(traps) >= 5
+    assert all(c.get("expect_empty") is True for c in traps)
+
+    _patch_search(monkeypatch, {traps[0]["question"]: [{"doc_id": "doc-001"}]})
+    summary = eval_mod.evaluate(traps)
+    assert summary["anti_hallucination_cases"] == len(traps)
+    assert summary["anti_hallucination_pass_rate"] == round((len(traps) - 1) / len(traps), 3)

@@ -6,7 +6,7 @@ import json
 import logging
 import re
 
-from app.agent import knowledge, llm, memory
+from app.agent import config, knowledge, llm, memory
 from app.agent import search as web_search
 from app.agent.chat import checkpoints, context_budget, fts, store
 from app.agent.vision import attachments as vision_attachments
@@ -101,9 +101,10 @@ SYSTEM_PROMPT = (
     "只在确实收到搜索结果时引用。\n"
     "\n"
     "回答要求：使用简洁中文，给出具体信息时尽量带上楼名、房间号、楼层，"
-    "不要输出无关的客套话。"
-    "禁止使用 Markdown：不要输出列表符号（-、*、1.）、加粗（**）、标题（#）或代码块，"
-    "只用连续的自然文本回答；需要分点时，用“第一、第二”或“首先、其次”这样的自然语句表达。"
+    "不要输出无关的客套话。\n"
+    "排版要求：简单问题一两句话直给结论；内容较多或涉及多个要点、步骤、对比数据时，"
+    "请使用清晰的 Markdown 结构化排版——用小标题（###）划分模块、加粗（**关键词**）突出核心结论、"
+    "无序或有序列表（- / 1.）罗列要点，多组对比信息优先用 Markdown 表格，避免大段文字堆砌。"
 )
 
 
@@ -320,6 +321,7 @@ def _build_messages(
     images: list[dict] | None = None,
     user: dict | None = None,
     ui_state: str = "",
+    knowledge_presearched: bool = True,
 ) -> list[dict]:
     """拼装上下文：系统约束 + 用户身份 + 用户记忆 + 知识库 + 热摘要 + 原文。
 
@@ -360,7 +362,8 @@ def _build_messages(
             }
         )
 
-    messages.append({"role": "system", "content": f"知识库内容：\n{context}"})
+    if docs or knowledge_presearched:
+        messages.append({"role": "system", "content": f"知识库内容：\n{context}"})
 
     if web_results:
         web_context = "\n\n".join(
@@ -453,6 +456,7 @@ async def prepare_turn(
     question: str,
     session_id: str | None,
     allow_search: bool = True,
+    allow_knowledge: bool = True,
     images: list[dict] | None = None,
     user_message: str | None = None,
     title: str | None = None,
@@ -502,12 +506,16 @@ async def prepare_turn(
 
     profile = auth_store.get_profile_for(user) or {}
     user_grade = versions.normalize_grade(profile.get("grade") or "")
-    # 图片问答以当前附件为来源，不把仅凭问题文字检索的无关文件送给视觉模型。
-    docs = [] if images else knowledge.search(
-        question,
-        role=user.get("role"),
-        department_id=departments.department_id_for_user(user),
-        user_grade=user_grade,
+    # 图片问答与工具按需检索模式跳过前置知识库搜索，避免无关依据污染上下文。
+    docs = (
+        []
+        if (images or not allow_knowledge)
+        else knowledge.search(
+            question,
+            role=user.get("role"),
+            department_id=departments.department_id_for_user(user),
+            user_grade=user_grade,
+        )
     )
 
     web_results: list[dict] = []
@@ -533,6 +541,7 @@ async def prepare_turn(
         images=images,
         user=user,
         ui_state=render_ui_state(ui_context),
+        knowledge_presearched=allow_knowledge and not images,
     )
     messages = await fit_budget(user, session_id, question, messages)
 
@@ -601,15 +610,31 @@ async def stream_answer(turn: dict):
         return
 
     if llm.is_llm_configured():
-        async for piece in llm.stream_chat_completion(turn["messages"]):
-            yield piece
+        temp = (
+            config.llm_fact_temperature()
+            if (turn.get("docs") or turn.get("web_results"))
+            else config.llm_temperature()
+        )
+        llm.set_turn_temperature(temp)
+        try:
+            async for piece in llm.stream_chat_completion(turn["messages"]):
+                yield piece
+        finally:
+            llm.set_turn_temperature(None)
     else:
         yield _fallback_answer(turn["docs"])
 
 
 def save_answer(turn: dict, answer: str) -> None:
-    """把模型回答补写进本轮记录，并重索引该条消息。"""
-    store.set_output(turn["record_id"], answer)
+    """把模型回答及思考/工具/依据/后验核查结果补写进本轮记录，并重索引该条消息。"""
+    store.set_output(
+        turn["record_id"],
+        answer,
+        thinking=turn.get("thinking") or None,
+        tools=turn.get("tools") or None,
+        sources=turn.get("sources") or None,
+        grounding=turn.get("grounding") or None,
+    )
     record = store.record_by_id(turn["session_id"], turn["record_id"])
     if record is not None:
         fts.index_message(

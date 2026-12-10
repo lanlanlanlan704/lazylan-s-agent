@@ -45,3 +45,33 @@ def test_is_llm_configured_with_key(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_API_KEY", "")
     assert llm_client.is_llm_configured() is True
+
+
+def test_parse_sse_deltas_skips_reasoning_and_think_tags():
+    items = [
+        'data: {"choices":[{"delta":{"reasoning_content":"先分析问题"}}]}',
+        'data: {"choices":[{"delta":{"content":"<thi"}}]}',
+        'data: {"choices":[{"delta":{"content":"nk>再推理一下</th"}}]}',
+        'data: {"choices":[{"delta":{"content":"ink>最终答案"}}]}',
+        "data: [DONE]",
+    ]
+    assert _collect(items) == ["最终答案"]
+
+
+def test_iter_sse_events_splits_thinking_and_text():
+    items = [
+        'data: {"choices":[{"delta":{"reasoning_content":"推理1"}}]}',
+        'data: {"choices":[{"delta":{"content":"<think>推理2"}}]}',
+        'data: {"choices":[{"delta":{"content":"</think>正文A"}}]}',
+        'data: {"choices":[{"delta":{"content":"正文B"}}]}',
+        "data: [DONE]",
+    ]
+
+    async def run():
+        return [ev async for ev in llm_client.iter_sse_events(_lines(items))]
+
+    events = asyncio.run(run())
+    thinking = "".join(e["text"] for e in events if e["type"] == "thinking")
+    text = "".join(e["text"] for e in events if e["type"] == "text")
+    assert thinking == "推理1推理2"
+    assert text == "正文A正文B"

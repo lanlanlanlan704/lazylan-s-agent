@@ -221,6 +221,29 @@ def search(
     return docs
 
 
+def _vector_rewrite_docs(
+    question: str,
+    candidate_limit: int,
+    role: str | None,
+    department_id: str | None,
+    target_year: str | None,
+    user_grade: str | None,
+    compare: bool,
+) -> list[dict]:
+    """用查询改写补向量检索（不走 FTS，避免同义词变体把负例带入词面命中）。"""
+    variants = rewrite.rewrite_question(question)
+    if not variants:
+        return []
+    rankings: list[list[dict]] = []
+    for variant in variants:
+        vec = _search_once(
+            variant, candidate_limit, role, department_id, target_year, user_grade, compare
+        )
+        if vec:
+            rankings.append(vec)
+    return _merge_rankings(rankings)
+
+
 def _search_impl(
     question: str,
     limit: int | None = None,
@@ -228,7 +251,7 @@ def _search_impl(
     department_id: str | None = None,
     user_grade: str | None = None,
 ) -> list[dict]:
-    """检索知识库：向量路 + FTS 路做 RRF，再重排；两边都为空时改写兜底。
+    """检索知识库：向量路 + FTS 路做 RRF，再重排；两边都为空或重排全淘汰时改写兜底。
 
     `role` 用于过滤受限文档（例如宿舍内部信息只对校内账号开放）。
     不传 role 时按“未识别身份”处理，受限文档不会返回。
@@ -257,25 +280,30 @@ def _search_impl(
         else []
     )
 
+    rewritten = False
     if not vector_docs and not fts_docs and rewrite.enabled():
-        # 改写只补向量路：FTS 只看原问题，避免改写变体把负例带出文档
-        variants = rewrite.rewrite_question(question)
-        if not variants:
-            return vector_docs
-        rankings: list[list[dict]] = []
-        for variant in variants:
-            vec = _search_once(
-                variant, candidate_limit, role, department_id, target_year, user_grade, compare
-            )
-            if vec:
-                rankings.append(vec)
-        docs = _merge_rankings(rankings)
+        rewritten = True
+        docs = _vector_rewrite_docs(
+            question, candidate_limit, role, department_id, target_year, user_grade, compare
+        )
     elif fts_on:
         docs = _rrf([vector_docs, fts_docs], candidate_limit)
     else:
         docs = vector_docs
 
     ranked = _rerank(question, docs, limit)
+    if (
+        not ranked
+        and not rewritten
+        and config.knowledge_rewrite_on_rerank_empty()
+        and rewrite.enabled()
+    ):
+        # 初轮候选中全是低分噪声被重排淘汰时，补一次向量改写兜底再重排
+        retry_docs = _vector_rewrite_docs(
+            question, candidate_limit, role, department_id, target_year, user_grade, compare
+        )
+        if retry_docs:
+            ranked = _rerank(question, retry_docs, limit)
     return _apply_budget(ranked, role)
 
 

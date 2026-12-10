@@ -340,7 +340,7 @@ const {
   confirmDelete
 } = sessionState
 
-// 键盘：ESC 逐层关闭（确认框 → 文件弹窗 → 助手窗口），~ 唤起助手
+// 键盘：ESC 逐层关闭（确认框 → 指南/文件弹窗 → 助手窗口）
 function onKeydown(event) {
   if (event.key === 'Escape' && !event.isComposing) {
     if (pendingDelete.value) {
@@ -356,14 +356,6 @@ function onKeydown(event) {
       return
     }
     if (open.value) toggle()
-    return
-  }
-
-  // 单独的 Alt 键开合助手（按住不放只算一次）
-  if (event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-    if (event.repeat) return
-    event.preventDefault()
-    toggle()
   }
 }
 
@@ -709,7 +701,7 @@ async function selectSession(session) {
           <h4>窗口与快捷键</h4>
           <p>按住标题栏拖动可移动窗口，拖四周或四角可调整大小。</p>
           <p><b>悬浮按钮</b>可以拖动：按住它拖到页面任意位置，松手就停在那里。刷新或重新打开页面后，它会回到默认的右下角。</p>
-          <p><b>Alt</b>：开合助手　　<b>Esc</b>：逐层关闭（弹窗 → 助手）</p>
+          <p><b>Esc</b>：逐层关闭（弹窗 → 助手）</p>
 
           <h4>几点说明</h4>
           <p>· 答不上来时它会明说，不会编造房间号、电话、政策条款。问到学校相关事实但资料里没有时，它会建议你去官方渠道核实，而不是拿别处的信息充数。</p>

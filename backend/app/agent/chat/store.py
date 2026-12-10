@@ -1,5 +1,6 @@
 # 聊天会话与消息的存储：创建会话、写入每轮对话、读取历史。
 
+import json
 import secrets
 import time
 
@@ -7,7 +8,7 @@ from sqlalchemy import func
 
 from app.agent.chat.models import AgentChatRecord, AgentSession
 from app.agent.vision import attachments as vision_attachments
-from app.database import get_session
+from app.database import database_url, get_engine, get_session
 
 TITLE_MAX_LENGTH = 20
 RENAME_MAX_LENGTH = 50
@@ -65,14 +66,64 @@ def save_record(user: dict, session_id: str, user_message: str, prompt: str) -> 
         db.refresh(record)
         return record.id
 
-#接上面的函数，补录模型的回答
-def set_output(record_id: int, output: str) -> None:
-    """模型返回后补写回答。"""
+#接上面的函数，补录模型的回答与本轮思考过程/工具/依据/事实核查结果
+def set_output(
+    record_id: int,
+    output: str,
+    *,
+    thinking: str | None = None,
+    tools: list[dict] | None = None,
+    sources: list[dict] | None = None,
+    grounding: dict | None = None,
+) -> None:
+    """模型返回后补写回答及过程元数据。"""
     with get_session() as db:
         record = db.get(AgentChatRecord, record_id)
         if record is not None:
             record.output = output
+            record.thinking = thinking or None
+            record.tools_json = json.dumps(tools, ensure_ascii=False) if tools else None
+            record.sources_json = json.dumps(sources, ensure_ascii=False) if sources else None
+            record.grounding_json = json.dumps(grounding, ensure_ascii=False) if grounding else None
             db.commit()
+
+
+def ensure_record_columns() -> None:
+    """为老库补齐 thinking / tools_json / sources_json / grounding_json 列（幂等，保留已有数据）。"""
+    url = database_url()
+    if not url.startswith("sqlite"):
+        return
+    with get_engine().connect() as conn:
+        rows = conn.exec_driver_sql("PRAGMA table_info(agent_chat_records)").fetchall()
+        columns = {row[1] for row in rows}
+        if not columns:
+            return
+        for col in ("thinking", "tools_json", "sources_json", "grounding_json"):
+            if col not in columns:
+                conn.exec_driver_sql(
+                    f"ALTER TABLE agent_chat_records ADD COLUMN {col} TEXT"
+                )
+        conn.commit()
+
+
+def _parse_json_list(raw: str | None) -> list[dict]:
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _parse_json_dict(raw: str | None) -> dict | None:
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
 
 #拼接最近几轮的对话，实现短期记忆功能
 def recent_history(session_id: str, limit: int) -> list[dict]:
@@ -313,6 +364,10 @@ def recent_records(session_id: str, limit: int, before_id: int | None = None) ->
             "id": row.id,
             "user_message": row.user_message,
             "output": row.output,
+            "thinking": row.thinking or "",
+            "tools": _parse_json_list(row.tools_json),
+            "sources": _parse_json_list(row.sources_json),
+            "grounding": _parse_json_dict(row.grounding_json),
             "created_at": row.created_at,
         }
         for row in reversed(rows)

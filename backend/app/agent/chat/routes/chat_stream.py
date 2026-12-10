@@ -6,6 +6,7 @@ from fastapi import Depends
 from fastapi.responses import StreamingResponse
 
 from app.agent import config, llm
+from app.agent import search as web_search
 from app.agent.admission import service as admission_service
 from app.agent.admission.tools import ADMISSION_TOOL_NAMES
 from app.agent.chat import checkpoints, service, store
@@ -15,11 +16,13 @@ from app.agent.chat.routes.schemas import ChatRequest
 from app.agent.chat.routes.streaming import stream_turn
 from app.agent.chat.tools import HISTORY_TOOL_NAMES  # noqa: F401  导入即注册检索工具
 from app.agent.documents import registry
+from app.agent.knowledge import KNOWLEDGE_TOOL_NAMES  # noqa: F401  导入即注册知识库工具
 from app.agent.mcp.tools import ensure_weather_tools
 from app.agent.mcp.weather import is_weather_question
 from app.agent.memory.tools import MEMORY_TOOL_NAMES  # noqa: F401  导入即注册主动记忆工具
 from app.agent.schedule import service as schedule_service
 from app.agent.schedule.tools import SCHEDULE_TOOL_NAMES  # noqa: F401  导入即注册排课工具
+from app.agent.search import SEARCH_TOOL_NAMES  # noqa: F401  导入即注册联网搜索工具
 from app.agent.ui import UI_TOOL_NAMES  # noqa: F401  导入即注册界面工具
 from app.agent.ui import mount_tool_names as mount_ui_tools
 from app.agent.ui import parse_context as parse_ui_context
@@ -73,9 +76,23 @@ async def chat_stream(req: ChatRequest, user: dict = Depends(current_user)):
             set_ui_context(ui_context)
             ui_tool_names = mount_ui_tools(ui_context.page, ui_context.actions)
 
+    # 知识库与联网工具模式：模型已配置、非图片且非专用工具路由时，
+    # 交由模型通过 search_knowledge / search_web 按需触发，不再在 prepare_turn 盲搜。
+    use_knowledge_tools = (
+        not image_file_ids
+        and llm.is_llm_configured()
+        and config.knowledge_tool_enabled()
+        and not (use_schedule_tools or use_admission_tools or use_weather_tools)
+    )
+    use_search_tools = use_knowledge_tools and web_search.is_enabled()
+
     tool_names: list[str] = []
     if use_schedule_tools:
         tool_names.extend(SCHEDULE_TOOL_NAMES)
+    if use_knowledge_tools:
+        tool_names.extend(KNOWLEDGE_TOOL_NAMES)
+    if use_search_tools:
+        tool_names.extend(SEARCH_TOOL_NAMES)
     if use_memory_tool:
         tool_names.extend(MEMORY_TOOL_NAMES)
     if use_admission_tools:
@@ -92,15 +109,21 @@ async def chat_stream(req: ChatRequest, user: dict = Depends(current_user)):
     # 图片先校验归属并转成 data URL；未配置视觉模型时在这里就返回 4001
     images = vision_service.load_for_turn(user, image_file_ids)
 
+    # 非工具模式 / 离线降级时仍做前置检索；专用工具轮与工具检索模式跳过前置搜索，
+    # 避免排课、天气或闲聊附带无关"依据"。
+    allow_pre_knowledge = (
+        not use_knowledge_tools
+        and not (use_schedule_tools or use_admission_tools or use_weather_tools)
+        and not image_file_ids
+    )
+
     # 会话不存在会抛 SessionNotFound，由全局处理器翻成 1004
     turn = await service.prepare_turn(
         user,
         question,
         req.session_id,
-        # 带图片的问答以图片为上下文，不再自动联网，避免回答下面挂一串无关网页。
-        # 记忆/天气/界面动作是旁路能力（记忆=保存、天气=取真实数据、界面=动界面），
-        # 不让普通问题失去联网搜索；排课/录取由本地数据回答，联网搜索结果反而会挂在下面成为噪音。
-        allow_search=not (use_schedule_tools or use_admission_tools) and not image_file_ids,
+        allow_search=allow_pre_knowledge,
+        allow_knowledge=allow_pre_knowledge,
         images=images,
         user_message=raw_question,
         title=raw_question or ("图片对话" if image_file_ids else "新对话"),
@@ -131,6 +154,7 @@ async def chat_stream(req: ChatRequest, user: dict = Depends(current_user)):
         registry.set_current_username(user.get("username", ""))
         registry.set_current_role(user.get("role", ""))
         registry.set_session(turn["session_id"])
+        registry.reset_turn_sources()
 
     logger.info(
         "agent stream session=%s user=%s tools=%s",
@@ -145,6 +169,8 @@ async def chat_stream(req: ChatRequest, user: dict = Depends(current_user)):
             user,
             tool_names=tool_names if use_tools else None,
             use_schedule_tools=use_schedule_tools,
+            use_knowledge_tools=use_knowledge_tools,
+            use_search_tools=use_search_tools,
             use_memory_tool=use_memory_tool,
             use_admission_tools=use_admission_tools,
             use_weather_tools=use_weather_tools,

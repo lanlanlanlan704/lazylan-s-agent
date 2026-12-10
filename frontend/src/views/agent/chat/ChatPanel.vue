@@ -4,6 +4,7 @@
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import ContextUsage from './ContextUsage.vue'
+import ThinkingBlock from './ThinkingBlock.vue'
 import FileCard from '../files/FileCard.vue'
 import ImageThumb from '../files/ImageThumb.vue'
 import ToolCallCard from '../files/ToolCallCard.vue'
@@ -11,6 +12,7 @@ import NavCard from '../ui/NavCard.vue'
 import { useMessageActions } from './useMessageActions'
 import { useTurnNav } from './useTurnNav'
 import { useVoiceInput } from './useVoiceInput'
+import { renderMarkdown } from '../js/markdown'
 
 const props = defineProps({
   records: { type: Array, default: () => [] },
@@ -255,9 +257,9 @@ watch(
   }
 )
 
-// 流式文字更新：在底部时保持跟随
+// 流式思考/工具/文字更新：在底部时保持跟随
 watch(
-  () => props.streaming?.text,
+  () => [props.streaming?.text, props.streaming?.thinking, props.streaming?.tools?.length],
   () => {
     if (stickToBottom.value) scrollToBottom()
   }
@@ -349,10 +351,17 @@ function handleEnter(e) {
           />
         </div>
       </div>
-      <div v-if="m.output" class="msg assistant">
+      <div v-if="m.output || m.thinking || (m.tools && m.tools.length) || (m.grounding && m.grounding.status && m.grounding.status !== 'skipped') || m.stopped" class="msg assistant">
         <div class="msg-inner">
-          <div class="msg-bubble">{{ m.output }}</div>
-          <div class="msg-actions">
+          <ThinkingBlock
+            :thinking="m.thinking || ''"
+            :tools="m.tools || []"
+            :sources="m.sources || []"
+            :grounding="m.grounding || null"
+            :has-answer="Boolean(m.output)"
+          />
+          <div v-if="m.output" class="msg-bubble md-body" v-html="renderMarkdown(m.output)" />
+          <div v-if="m.output" class="msg-actions">
             <button
               class="msg-action"
               :class="{ copied: copiedKey === 'a' + i }"
@@ -370,23 +379,6 @@ function handleEnter(e) {
           </div>
           <div v-if="m.stopped" class="msg-stopped">已停止</div>
 
-          <!-- 渲染联网查到的消息的来源 -->
-          <div v-if="m.sources && m.sources.length" class="msg-sources">
-            <span class="sources-label">依据：</span>
-            <span v-for="s in m.sources" :key="s.url || s.doc_id" class="source-item">
-              <a v-if="s.url" :href="s.url" target="_blank" rel="noopener noreferrer">{{ s.title }}</a>
-              <template v-else>
-                {{ s.title }}<template v-if="s.section"> · {{ s.section }}</template>
-                <span v-if="s.low_confidence" class="source-low">低置信</span>
-              </template>
-            </span>
-          </div>
-
-          <!-- 文档修改时调用的工具 -->
-          <div v-if="m.tools && m.tools.length" class="tool-list">
-            <ToolCallCard v-for="tool in m.tools" :key="tool.id" :tool="tool" />
-          </div>
-
           <!-- 界面动作：Agent 把界面带到了哪里（位置文字来自后端清单） -->
           <div v-if="m.uiActions && m.uiActions.length" class="nav-list">
             <NavCard v-for="action in m.uiActions" :key="action.id" :item="action" />
@@ -403,9 +395,11 @@ function handleEnter(e) {
       </div>
       <div class="msg assistant">
         <div class="msg-inner">
-          <div class="msg-bubble" :class="{ typing: !editing.text }">
-            {{ editing.text || '正在处理文档…' }}<span v-if="editing.text" class="cursor">▍</span>
+          <div v-if="editing.text" class="msg-bubble md-body">
+            <div v-html="renderMarkdown(editing.text)" />
+            <span class="cursor">▍</span>
           </div>
+          <div v-else class="msg-bubble typing">正在处理文档…</div>
           <div v-if="editing.tools.length" class="tool-list">
             <ToolCallCard v-for="tool in editing.tools" :key="tool.id" :tool="tool" />
           </div>
@@ -432,8 +426,24 @@ function handleEnter(e) {
       </div>
       <div class="msg assistant">
         <div class="msg-inner">
-          <div class="msg-bubble" :class="{ typing: !streaming.text }">
-            {{ streaming.text || '正在思考…' }}<span v-if="streaming.text" class="cursor">▍</span>
+          <ThinkingBlock
+            :thinking="streaming.thinking || ''"
+            :tools="streaming.tools || []"
+            :streaming="true"
+            :has-answer="Boolean(streaming.text)"
+          />
+          <div
+            v-if="streaming.text"
+            class="msg-bubble md-body"
+          >
+            <div v-html="renderMarkdown(streaming.text)" />
+            <span class="cursor">▍</span>
+          </div>
+          <div
+            v-else-if="!streaming.thinking && !(streaming.tools && streaming.tools.length)"
+            class="msg-bubble typing"
+          >
+            正在思考…
           </div>
           <!-- 正在打开的目标位置：回答还在流式输出，卡片已经可以点 -->
           <div v-if="streaming.uiActions && streaming.uiActions.length" class="nav-list">
@@ -667,13 +677,13 @@ function handleEnter(e) {
 .msg { display: flex; }
 .msg.user { justify-content: flex-end; }
 .msg.assistant { justify-content: flex-start; }
-.msg-inner { display: flex; flex-direction: column; gap: 4px; max-width: 80%; }
-.msg.user .msg-inner { align-items: flex-end; max-width: 88%; }
+.msg-inner { display: flex; flex-direction: column; gap: 4px; max-width: 90%; }
+.msg.user .msg-inner { align-items: flex-end; max-width: 85%; }
 .msg-bubble {
   max-width: 100%;
   padding: 10px 14px;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.6;
   border-radius: 10px;
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -681,6 +691,158 @@ function handleEnter(e) {
 }
 .msg.user .msg-bubble { background: #2563eb; color: #fff; border-bottom-right-radius: 2px; }
 .msg.assistant .msg-bubble { background: #1e293b; color: #e2e8f0; border-bottom-left-radius: 2px; }
+.msg-bubble.md-body {
+  white-space: normal;
+  padding: 12px 15px;
+  line-height: 1.68;
+  color: #dbe4f0;
+}
+.msg-bubble.md-body :deep(.md-p) {
+  margin: 0 0 8px;
+}
+.msg-bubble.md-body :deep(.md-p:last-child),
+.msg-bubble.md-body :deep(.md-list:last-child),
+.msg-bubble.md-body :deep(.md-code:last-child),
+.msg-bubble.md-body :deep(.md-table-wrap:last-child),
+.msg-bubble.md-body :deep(.md-quote:last-child) {
+  margin-bottom: 0;
+}
+.msg-bubble.md-body :deep(.md-h2),
+.msg-bubble.md-body :deep(.md-h3),
+.msg-bubble.md-body :deep(.md-h4) {
+  margin: 12px 0 6px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #f8fafc;
+}
+.msg-bubble.md-body :deep(.md-h2:first-child),
+.msg-bubble.md-body :deep(.md-h3:first-child),
+.msg-bubble.md-body :deep(.md-h4:first-child) {
+  margin-top: 0;
+}
+.msg-bubble.md-body :deep(.md-h2) {
+  font-size: 15px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(100, 116, 139, 0.28);
+}
+.msg-bubble.md-body :deep(.md-h3) {
+  font-size: 14.5px;
+  padding-left: 8px;
+  border-left: 3px solid #22d3ee;
+}
+.msg-bubble.md-body :deep(.md-h4) {
+  font-size: 14px;
+  color: #cbd5e1;
+}
+.msg-bubble.md-body :deep(strong) {
+  color: #f8fafc;
+  font-weight: 600;
+}
+.msg-bubble.md-body :deep(em) {
+  color: #cbd5e1;
+}
+.msg-bubble.md-body :deep(a) {
+  color: #38bdf8;
+  text-decoration: none;
+}
+.msg-bubble.md-body :deep(a:hover) {
+  text-decoration: underline;
+}
+.msg-bubble.md-body :deep(.md-list) {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+}
+.msg-bubble.md-body :deep(.md-list li) {
+  margin: 3px 0;
+}
+.msg-bubble.md-body :deep(.md-list li::marker) {
+  color: #38bdf8;
+}
+.msg-bubble.md-body :deep(.md-list .md-list) {
+  margin: 3px 0;
+}
+.msg-bubble.md-body :deep(.md-quote) {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-left: 3px solid #22d3ee;
+  border-radius: 0 6px 6px 0;
+  background: rgba(15, 23, 42, 0.45);
+  color: #cbd5e1;
+  font-size: 13.5px;
+}
+.msg-bubble.md-body :deep(.md-hr) {
+  margin: 10px 0;
+  border: none;
+  border-top: 1px solid rgba(100, 116, 139, 0.3);
+}
+.msg-bubble.md-body :deep(.md-inline) {
+  padding: 1px 5px;
+  margin: 0 1px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(100, 116, 139, 0.25);
+  color: #7dd3fc;
+  font-size: 12.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.msg-bubble.md-body :deep(.md-code) {
+  margin: 8px 0;
+  border-radius: 8px;
+  background: #0f172a;
+  border: 1px solid rgba(100, 116, 139, 0.3);
+  overflow: hidden;
+}
+.msg-bubble.md-body :deep(.md-code-head) {
+  padding: 4px 10px;
+  font-size: 11px;
+  color: #94a3b8;
+  background: rgba(30, 41, 59, 0.75);
+  border-bottom: 1px solid rgba(100, 116, 139, 0.25);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.msg-bubble.md-body :deep(.md-code pre) {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+}
+.msg-bubble.md-body :deep(.md-table-wrap) {
+  margin: 8px 0;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid rgba(100, 116, 139, 0.3);
+}
+.msg-bubble.md-body :deep(.md-table) {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.msg-bubble.md-body :deep(.md-table th),
+.msg-bubble.md-body :deep(.md-table td) {
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(100, 116, 139, 0.22);
+  vertical-align: top;
+}
+.msg-bubble.md-body :deep(.md-table th) {
+  background: rgba(15, 23, 42, 0.85);
+  color: #f1f5f9;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.msg-bubble.md-body :deep(.md-table td) {
+  min-width: 72px;
+  white-space: normal;
+}
+.msg-bubble.md-body :deep(.md-table tbody tr:nth-child(even)) {
+  background: rgba(15, 23, 42, 0.35);
+}
+.msg-bubble.md-body :deep(.md-table tbody tr:last-child td) {
+  border-bottom: none;
+}
 .msg-bubble.error { background: rgba(127, 29, 29, 0.5); color: #fecaca; }
 .msg-bubble.typing { color: #94a3b8; }
 

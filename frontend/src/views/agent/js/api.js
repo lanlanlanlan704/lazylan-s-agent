@@ -219,11 +219,25 @@ export async function generateStream(question, sessionId, outputType = "", useTe
   })
 }
 
-// 流式对话：后端以 SSE 推送 token / tool_call / tool_result / ui_action / done / error
+// 流式对话：后端以 SSE 推送 thinking / token / tool_call / tool_result / ui_action / done / error
 export async function chatStream(
   question,
   sessionId,
-  { onToken, onDone, onError, onStart, onToolCall, onToolResult, onUiAction, signal, imageFileIds, uiContext, uiFeedback, replaceRecordId } = {}
+  {
+    onToken,
+    onThinking,
+    onDone,
+    onError,
+    onStart,
+    onToolCall,
+    onToolResult,
+    onUiAction,
+    signal,
+    imageFileIds,
+    uiContext,
+    uiFeedback,
+    replaceRecordId
+  } = {}
 ) {
   // 参数分别是：用户的问题、当前会话 ID、和自己定义的回调
   // uiContext / uiFeedback：界面动作（见 ui/ 目录），后端据此挂界面工具、纠正失败说法
@@ -271,6 +285,7 @@ export async function chatStream(
   try {
     await streamEvents(res, (event, data) => {
       if (event === 'start') onStart?.(data || {})
+      else if (event === 'thinking') onThinking?.(data?.text || '')
       else if (event === 'token') onToken?.(data?.text || '')
       else if (event === 'tool_call') onToolCall?.(data || {})
       else if (event === 'tool_result') onToolResult?.(data || {})
