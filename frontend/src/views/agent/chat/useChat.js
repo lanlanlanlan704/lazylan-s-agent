@@ -8,6 +8,7 @@ import { ref } from 'vue'
 import { chatStream, fetchContextUsage, fetchPendingActions, fetchSessionMessages, stopChat } from '../js/api'
 import { normalizeCard } from '../hitl/useHitlCard'
 import { runAction } from '../ui/executor'
+import { isScheduleWriteTool, notifyScheduleChanged } from '../ui/dataSync'
 import { buildUiContext, rememberFeedback, takeFeedback } from '../ui/useUiBridge'
 import { mergeWidgets } from '../widgets/useWidget'
 
@@ -315,6 +316,11 @@ export function useChat() {
             })
           }
           if (streaming.value) streaming.value.tools = [...tools]
+          // 写工具直接在对话里执行成功（HITL 关闭或该工具不需审批）：数据已落库，
+          // 通知课表等视图重拉；pending 表示只是挂起了审批卡片、还没执行，不能通知。
+          if (!data.pending && data.ok && isScheduleWriteTool(data.name)) {
+            notifyScheduleChanged({ source: 'tool', tool: data.name })
+          }
         },
         onUiAction: (data) => {
           // 后端一推就执行：回答还在流式输出，界面已经在动了

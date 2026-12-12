@@ -22,6 +22,8 @@ import KnowledgeFilesPanel from './admin/KnowledgeFilesPanel.vue'
 import UserMemoriesPanel from './UserMemoriesPanel.vue'
 // 界面动作：Agent 能带用户到修改密码、课表、文件等位置（见 docs/办公Agent组/界面动作开发文档.md）
 import { registerPage } from '../agent/ui/registry'
+// 数据变更通知：助手侧选课 / 退课 / 排课完成后，就地重拉课表，不必刷新整页
+import { onScheduleChanged } from '../agent/ui/dataSync'
 
 const router = useRouter()
 
@@ -130,22 +132,44 @@ function cellOf(weekday, row) {
   ) || null
 }
 
-async function openTimetable() {
-  closeAllModals()
-  timetableOpen.value = true
-  if (timetable.value) return
+// 助手侧执行了选课 / 退课 / 排课：课表与「我的课程」的数据已变。
+// 不必刷新整页；弹窗开过或正开着时原地重拉，没打开过的等用户点开时再取。
+let stopScheduleSync = null
 
+// 请求序号：并发时只认最后一次请求的结果，避免旧响应把新数据覆盖回去
+let timetableSeq = 0
+
+async function loadTimetable({ keepExisting = false } = {}) {
+  const seq = ++timetableSeq
   timetableLoading.value = true
   timetableError.value = ''
+  // 已有数据时保留旧画面，避免每次点开弹窗都闪一下「加载中」
+  if (!keepExisting) timetable.value = null
   try {
     const res = await fetchMyTimetable()
+    if (seq !== timetableSeq) return
     if (res.code === 0) timetable.value = res.data
     else timetableError.value = res.message || '课表加载失败'
   } catch (e) {
+    if (seq !== timetableSeq) return
     timetableError.value = '课表加载失败，请稍后重试'
   } finally {
-    timetableLoading.value = false
+    if (seq === timetableSeq) timetableLoading.value = false
   }
+}
+
+// 每次打开都重新拉一次：选课 / 退课可能在助手侧刚发生，缓存下来的旧课表会误导用户
+function openTimetable() {
+  closeAllModals()
+  timetableOpen.value = true
+  return loadTimetable({ keepExisting: !!timetable.value })
+}
+
+// 收到数据变更通知时刷新：弹窗此前打开过（有缓存）或正在打开才重拉；
+// 没打开过的不预取，等用户点开时自然会取最新数据。
+function refreshTimetable() {
+  if (!timetableOpen.value && !timetable.value) return
+  loadTimetable({ keepExisting: true })
 }
 
 // 我的课程：只有教师账号有；按登录工号查关联到自己的课程
@@ -158,19 +182,33 @@ const teachingError = ref('')
 async function openTeaching() {
   closeAllModals()
   coursesOpen.value = true
-  if (teaching.value) return
+  return loadTeaching({ keepExisting: !!teaching.value })
+}
 
+let teachingSeq = 0
+
+async function loadTeaching({ keepExisting = false } = {}) {
+  const seq = ++teachingSeq
   teachingLoading.value = true
   teachingError.value = ''
+  if (!keepExisting) teaching.value = null
   try {
     const res = await fetchMyCourses()
+    if (seq !== teachingSeq) return
     if (res.code === 0) teaching.value = res.data
     else teachingError.value = res.message || '课程加载失败'
   } catch (e) {
+    if (seq !== teachingSeq) return
     teachingError.value = '课程加载失败，请稍后重试'
   } finally {
-    teachingLoading.value = false
+    if (seq === teachingSeq) teachingLoading.value = false
   }
+}
+
+// 排课 / 导入学生等写操作后刷新：弹窗开过或正开着才重拉，未打开的不预取
+function refreshTeaching() {
+  if (!coursesOpen.value && !teaching.value) return
+  loadTeaching({ keepExisting: true })
 }
 
 // 我的课程也按周视图展示：把各门课的排课时段摊平，和「我的课表」一致
@@ -389,6 +427,9 @@ async function submitPassword() {
 
 // 界面动作登记：Agent 的"打开器"表。卸载时注销，避免离开页面后还被调用
 let unregister = null
+// 卸载标记：onMounted 里有 await，组件可能在 await 期间就被卸载，
+// 这之后再挂监听器就永远没人解绑了
+let disposed = false
 
 onMounted(async () => {
   try {
@@ -408,6 +449,8 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  // await 期间组件已被卸载：注册表与监听器都没人解绑，直接不挂
+  if (disposed) return
   // 数据加载完才登记：Agent 的执行器会等这一步，顺带等到了 fetchMe 返回、弹窗入口渲染出来
   unregister = registerPage('profile', {
     openers: {
@@ -420,9 +463,16 @@ onMounted(async () => {
     isBusy: () =>
       editorOpen.value && !!(oldPassword.value || newPassword.value || confirmPassword.value)
   })
+  // 助手侧写操作完成后的实时联动；角色已确定，按学生 / 教师分别刷新对应视图
+  stopScheduleSync = onScheduleChanged(() => {
+    if (isStudent.value) refreshTimetable()
+    if (isTeacher.value) refreshTeaching()
+  })
 })
 
 onBeforeUnmount(() => {
+  disposed = true
+  stopScheduleSync?.()
   if (avatarSrc.value) URL.revokeObjectURL(avatarSrc.value)
   unregister?.()
 })
