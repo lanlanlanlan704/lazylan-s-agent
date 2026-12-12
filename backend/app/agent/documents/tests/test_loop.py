@@ -113,6 +113,60 @@ def test_tool_failure_is_fed_back(monkeypatch):
     assert any(message["role"] == "tool" for message in second_messages)
 
 
+def _fake_execute(monkeypatch, result: dict) -> None:
+    """把工具执行结果整个替换掉，专注验证 SSE 事件的形状。"""
+    monkeypatch.setattr(loop.registry, "execute", lambda name, arguments: dict(result))
+
+
+def test_tool_result_carries_pending_flag(monkeypatch):
+    # 写工具被 HITL 挂起：ok=True 但并没有落库，pending 必须原样透给前端，
+    # 否则前端会把它当成"已执行"去刷新课表。
+    _fake_execute(
+        monkeypatch,
+        {"ok": True, "pending": True, "summary": "该操作需要人工确认：选课：C1"},
+    )
+    _patch_rounds(monkeypatch, [_tool_round("schedule_enroll", {"course_id": "C1"}), _text_round("请确认")])
+
+    events = run(_collect(loop.run_turn([{"role": "user", "content": "选 C1"}])))
+
+    result = next(event for event in events if event["event"] == "tool_result")
+    assert result["data"]["ok"] is True
+    assert result["data"]["pending"] is True
+
+
+def test_tool_result_pending_defaults_false(monkeypatch):
+    # 普通工具结果里没有 pending 字段：显式补 False，前端无需判断键是否存在
+    _fake_execute(monkeypatch, {"ok": True, "summary": "已完成"})
+    _patch_rounds(monkeypatch, [_tool_round("noop_tool", {}), _text_round("好了")])
+
+    events = run(_collect(loop.run_turn([{"role": "user", "content": "跑一下"}])))
+
+    result = next(event for event in events if event["event"] == "tool_result")
+    assert result["data"]["pending"] is False
+
+
+def test_confirm_required_follows_tool_result(monkeypatch):
+    # 挂起卡片必须在 tool_result 之后推，并带上 tool_call_id 供前端挂回具体调用
+    from app.agent.hitl import service as hitl
+
+    _fake_execute(
+        monkeypatch,
+        {"ok": True, "pending": True, "summary": "该操作需要人工确认：选课：C1"},
+    )
+    monkeypatch.setattr(
+        hitl, "take_suspended_card", lambda result: {"action_id": "act-1", "tool_name": "schedule_enroll"}
+    )
+    _patch_rounds(monkeypatch, [_tool_round("schedule_enroll", {"course_id": "C1"}), _text_round("请确认")])
+
+    events = run(_collect(loop.run_turn([{"role": "user", "content": "选 C1"}])))
+
+    names = [event["event"] for event in events]
+    assert names.index("tool_result") < names.index("confirm_required")
+    card = next(event for event in events if event["event"] == "confirm_required")
+    assert card["data"]["action_id"] == "act-1"
+    assert card["data"]["tool_call_id"] == "call_1"
+
+
 def test_model_failure_emits_error(monkeypatch):
     async def boom(messages, tools):
         raise RuntimeError("网络断了")

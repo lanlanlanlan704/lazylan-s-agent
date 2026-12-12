@@ -3,6 +3,7 @@
 
 import { computed, ref, watch } from 'vue'
 import { resolveHitlAction } from '../js/api'
+import { isScheduleWriteTool, notifyScheduleChanged } from '../ui/dataSync'
 
 // 后端状态（backend/app/agent/hitl/models.py）：pending / approved / rejected / expired / failed
 const STATUS_META = {
@@ -211,6 +212,15 @@ export function useHitlCard(source) {
         // 用 mergeCard 只覆盖后端给出的键，args / summary 等展示字段不会被清空
         mergeCard(target, res.data)
         target.stale = false
+        // 审批真正执行且成功：课表 / 选课数据已变，通知各视图重拉（不必刷新整页）。
+        // 拒绝、过期、执行失败都不广播，避免触发无意义的重拉。
+        if (
+          decision === 'approve' &&
+          target.status === 'approved' &&
+          isScheduleWriteTool(target.tool_name)
+        ) {
+          notifyScheduleChanged({ source: 'hitl', tool: target.tool_name })
+        }
         return
       }
       error.value = res?.message || '处理失败，请稍后重试'

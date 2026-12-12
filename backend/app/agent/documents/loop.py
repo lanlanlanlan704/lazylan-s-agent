@@ -273,12 +273,15 @@ async def run_turn(
 
             # 工具执行完毕，向前端发送“完工回执”（包含唯一ID匹配、成功状态和一句话总结）。
             # 前端据此关闭加载动画，并向用户展示执行结果（如“已建表”或“文件不存在”）。
+            # pending：写工具被人工审批挂起、尚未执行，前端据此区分"已完成"与"待确认"，
+            # 不能因为 ok=True 就以为数据已经变了。
             yield {
                 "event": "tool_result",   # tool_result的情况
                 "data": {
                     "id": call["id"],
                     "name": name,
                     "ok": result.get("ok", False),
+                    "pending": bool(result.get("pending")),
                     "summary": result.get("summary") or result.get("error") or "",
                 },
             }
