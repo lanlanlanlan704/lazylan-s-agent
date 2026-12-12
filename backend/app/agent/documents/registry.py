@@ -95,6 +95,20 @@ def current_session() -> str | None:
     return _session_id.get() or None
 
 
+# 本轮的对话记录 ID；HITL 审批卡片据此关联到历史消息
+_current_record_id: ContextVar[int | None] = ContextVar("tool_record_id", default=None)
+
+
+def set_record_id(record_id: int | None) -> None:
+    """记录本轮对话的记录 ID（审批卡片关联历史消息用）。"""
+    _current_record_id.set(record_id)
+
+
+def current_record_id() -> int | None:
+    """本轮的对话记录 ID；非对话链路时为 None。"""
+    return _current_record_id.get()
+
+
 def set_file_alias(mapping: dict | None) -> None:
     """把原文件 ID 映射到工作副本 ID，避免模型直接改到原文件。"""
     _file_alias.set(dict(mapping or {}))

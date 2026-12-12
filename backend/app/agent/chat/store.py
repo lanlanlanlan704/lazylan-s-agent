@@ -75,8 +75,10 @@ def set_output(
     tools: list[dict] | None = None,
     sources: list[dict] | None = None,
     grounding: dict | None = None,
+    trace: dict | None = None,
+    widgets: list[dict] | None = None,
 ) -> None:
-    """模型返回后补写回答及过程元数据。"""
+    """模型返回后补写回答及过程元数据（含本轮链路 trace 与 Generative UI 卡片）。"""
     with get_session() as db:
         record = db.get(AgentChatRecord, record_id)
         if record is not None:
@@ -85,11 +87,13 @@ def set_output(
             record.tools_json = json.dumps(tools, ensure_ascii=False) if tools else None
             record.sources_json = json.dumps(sources, ensure_ascii=False) if sources else None
             record.grounding_json = json.dumps(grounding, ensure_ascii=False) if grounding else None
+            record.trace_json = json.dumps(trace, ensure_ascii=False) if trace else None
+            record.widgets_json = json.dumps(widgets, ensure_ascii=False) if widgets else None
             db.commit()
 
 
 def ensure_record_columns() -> None:
-    """为老库补齐 thinking / tools_json / sources_json / grounding_json 列（幂等，保留已有数据）。"""
+    """为老库补齐 thinking / tools_json / sources_json / grounding_json / trace_json / widgets_json 列（幂等，保留已有数据）。"""
     url = database_url()
     if not url.startswith("sqlite"):
         return
@@ -98,7 +102,14 @@ def ensure_record_columns() -> None:
         columns = {row[1] for row in rows}
         if not columns:
             return
-        for col in ("thinking", "tools_json", "sources_json", "grounding_json"):
+        for col in (
+            "thinking",
+            "tools_json",
+            "sources_json",
+            "grounding_json",
+            "trace_json",
+            "widgets_json",
+        ):
             if col not in columns:
                 conn.exec_driver_sql(
                     f"ALTER TABLE agent_chat_records ADD COLUMN {col} TEXT"
@@ -261,7 +272,38 @@ def latest_record(session_id: str) -> dict | None:
             "user_message": row.user_message,
             "input": row.input,
             "output": row.output,
+            "trace": _parse_json_dict(row.trace_json),
         }
+
+
+def trace_rows(
+    *,
+    user_id: str | None = None,
+    session_id: str | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    """按时间倒序取最近若干条带 trace 的已完成记录，用于链路汇总。"""
+    with get_session() as db:
+        query = db.query(AgentChatRecord).filter(
+            AgentChatRecord.trace_json.is_not(None),
+            AgentChatRecord.output.is_not(None),
+            AgentChatRecord.output != "",
+        )
+        if user_id:
+            query = query.filter(AgentChatRecord.user_id == user_id)
+        if session_id:
+            query = query.filter(AgentChatRecord.session_id == session_id)
+        rows = query.order_by(AgentChatRecord.id.desc()).limit(max(1, limit)).all()
+    return [
+        {
+            "id": row.id,
+            "session_id": row.session_id,
+            "user_id": row.user_id,
+            "created_at": row.created_at,
+            "trace": _parse_json_dict(row.trace_json) or {},
+        }
+        for row in rows
+    ]
 
 
 def record_count(session_id: str) -> int:
@@ -368,6 +410,8 @@ def recent_records(session_id: str, limit: int, before_id: int | None = None) ->
             "tools": _parse_json_list(row.tools_json),
             "sources": _parse_json_list(row.sources_json),
             "grounding": _parse_json_dict(row.grounding_json),
+            "trace": _parse_json_dict(row.trace_json),
+            "widgets": _parse_json_list(row.widgets_json),
             "created_at": row.created_at,
         }
         for row in reversed(rows)

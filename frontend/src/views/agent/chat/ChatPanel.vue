@@ -9,6 +9,9 @@ import FileCard from '../files/FileCard.vue'
 import ImageThumb from '../files/ImageThumb.vue'
 import ToolCallCard from '../files/ToolCallCard.vue'
 import NavCard from '../ui/NavCard.vue'
+import HitlApprovalCard from '../hitl/HitlApprovalCard.vue'
+import WidgetRenderer from '../widgets/WidgetRenderer.vue'
+import { buildPickInstruction } from '../widgets/useWidgetPick'
 import { useMessageActions } from './useMessageActions'
 import { useTurnNav } from './useTurnNav'
 import { useVoiceInput } from './useVoiceInput'
@@ -59,7 +62,8 @@ const emit = defineEmits([
   'edit-message',
   'send-now',
   'remove-queued',
-  'resend'
+  'resend',
+  'pick-widget'
 ])
 
 // 语音输入：录音转文字后追加到输入框，不自动发送
@@ -165,6 +169,24 @@ function turnSummary(record) {
   return text.length > 18 ? `${text.slice(0, 18)}…` : text
 }
 
+// 对话气泡里的可视化卡片（Generative UI）：卡片本身也可能承载信息，
+// 因此只要收到一张，这一轮就算"有内容"——不能因为正文为空就整轮隐藏。
+function hasWidgets(list) {
+  return Array.isArray(list) && list.length > 0
+}
+
+// 卡片上的交互（目前是选课候选的「选这门」）：
+// 不在这里直接发请求，只生成指令文本回填输入框，由用户自己按发送。
+// 同时把原始选择透传给外壳：外壳据此退出"重新编辑/生成文档"等模式，
+// 避免这条指令被当成替换某一轮或文档需求发出去。
+function handleWidgetPick(pick) {
+  const text = buildPickInstruction(pick)
+  if (!text) return
+  emit('update:modelValue', text)
+  emit('pick-widget', text, pick)
+  focusInput()
+}
+
 function isNearBottom() {
   const el = bodyRef.value
   return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 80
@@ -257,9 +279,16 @@ watch(
   }
 )
 
-// 流式思考/工具/文字更新：在底部时保持跟随
+// 流式思考/工具/文字更新：在底部时保持跟随。
+// 审批卡片与可视化卡片也纳入跟随：卡片高度会变（参数展开、图表渲染完、hover），不跟会漏看
 watch(
-  () => [props.streaming?.text, props.streaming?.thinking, props.streaming?.tools?.length],
+  () => [
+    props.streaming?.text,
+    props.streaming?.thinking,
+    props.streaming?.tools?.length,
+    props.streaming?.pendingActions?.length,
+    props.streaming?.widgets?.length
+  ],
   () => {
     if (stickToBottom.value) scrollToBottom()
   }
@@ -351,13 +380,14 @@ function handleEnter(e) {
           />
         </div>
       </div>
-      <div v-if="m.output || m.thinking || (m.tools && m.tools.length) || (m.grounding && m.grounding.status && m.grounding.status !== 'skipped') || m.stopped" class="msg assistant">
+      <div v-if="m.output || m.thinking || (m.tools && m.tools.length) || (m.grounding && m.grounding.status && m.grounding.status !== 'skipped') || (m.pending_actions && m.pending_actions.length) || hasWidgets(m.widgets) || m.stopped" class="msg assistant">
         <div class="msg-inner">
           <ThinkingBlock
             :thinking="m.thinking || ''"
             :tools="m.tools || []"
             :sources="m.sources || []"
             :grounding="m.grounding || null"
+            :trace="m.trace || null"
             :has-answer="Boolean(m.output)"
           />
           <div v-if="m.output" class="msg-bubble md-body" v-html="renderMarkdown(m.output)" />
@@ -382,6 +412,25 @@ function handleEnter(e) {
           <!-- 界面动作：Agent 把界面带到了哪里（位置文字来自后端清单） -->
           <div v-if="m.uiActions && m.uiActions.length" class="nav-list">
             <NavCard v-for="action in m.uiActions" :key="action.id" :item="action" />
+          </div>
+
+          <!-- 审批卡片：写操作挂起后在这里确认；状态由卡片自己原地更新 -->
+          <div v-if="m.pending_actions && m.pending_actions.length" class="hitl-list">
+            <HitlApprovalCard
+              v-for="card in m.pending_actions"
+              :key="card.action_id || card.tool_name"
+              :card="card"
+            />
+          </div>
+
+          <!-- 可视化卡片：历史记录里由 widgets 原样恢复，纯 Vue 组件重新渲染 -->
+          <div v-if="hasWidgets(m.widgets)" class="widget-list">
+            <WidgetRenderer
+              v-for="card in m.widgets"
+              :key="card.key || card.widget_id"
+              :widget="card"
+              @pick="handleWidgetPick"
+            />
           </div>
 
         </div>
@@ -429,6 +478,7 @@ function handleEnter(e) {
           <ThinkingBlock
             :thinking="streaming.thinking || ''"
             :tools="streaming.tools || []"
+            :trace="streaming.trace || null"
             :streaming="true"
             :has-answer="Boolean(streaming.text)"
           />
@@ -440,7 +490,7 @@ function handleEnter(e) {
             <span class="cursor">▍</span>
           </div>
           <div
-            v-else-if="!streaming.thinking && !(streaming.tools && streaming.tools.length)"
+            v-else-if="!streaming.thinking && !(streaming.tools && streaming.tools.length) && !(streaming.pendingActions && streaming.pendingActions.length) && !hasWidgets(streaming.widgets)"
             class="msg-bubble typing"
           >
             正在思考…
@@ -448,6 +498,23 @@ function handleEnter(e) {
           <!-- 正在打开的目标位置：回答还在流式输出，卡片已经可以点 -->
           <div v-if="streaming.uiActions && streaming.uiActions.length" class="nav-list">
             <NavCard v-for="action in streaming.uiActions" :key="action.id" :item="action" />
+          </div>
+          <!-- 本轮挂起的审批：流式期间就能确认，不必等回答输出完 -->
+          <div v-if="streaming.pendingActions && streaming.pendingActions.length" class="hitl-list">
+            <HitlApprovalCard
+              v-for="card in streaming.pendingActions"
+              :key="card.action_id || card.tool_name"
+              :card="card"
+            />
+          </div>
+          <!-- 可视化卡片：ui_widget 推一张渲染一张，正文继续流式输出 -->
+          <div v-if="hasWidgets(streaming.widgets)" class="widget-list">
+            <WidgetRenderer
+              v-for="card in streaming.widgets"
+              :key="card.key || card.widget_id"
+              :widget="card"
+              @pick="handleWidgetPick"
+            />
           </div>
         </div>
       </div>
@@ -1179,6 +1246,10 @@ function handleEnter(e) {
 .tool-list { display: flex; flex-direction: column; gap: 4px; }
 /* 界面动作卡片：可能一轮出现多条（先选楼栋再拖时间轴），同样纵向排列 */
 .nav-list { display: flex; flex-direction: column; gap: 4px; }
+/* 审批卡片：一轮可能有多个写操作被挂起，逐张纵向排列 */
+.hitl-list { display: flex; flex-direction: column; gap: 6px; }
+/* 可视化卡片：课表/图表较高，卡片之间留大一点的间距 */
+.widget-list { display: flex; flex-direction: column; gap: 8px; }
 .drawer-input input {
   flex: 1;
   padding: 10px 12px;

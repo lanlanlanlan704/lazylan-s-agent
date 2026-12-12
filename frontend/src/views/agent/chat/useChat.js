@@ -5,13 +5,39 @@
 // 「立即发送」会中断当前轮并丢弃目标项之前的排队项，让目标项马上执行。
 
 import { ref } from 'vue'
-import { chatStream, fetchContextUsage, fetchSessionMessages, stopChat } from '../js/api'
+import { chatStream, fetchContextUsage, fetchPendingActions, fetchSessionMessages, stopChat } from '../js/api'
+import { normalizeCard } from '../hitl/useHitlCard'
 import { runAction } from '../ui/executor'
 import { buildUiContext, rememberFeedback, takeFeedback } from '../ui/useUiBridge'
+import { mergeWidgets } from '../widgets/useWidget'
 
 const PAGE_SIZE = 20
 
 let queueSeed = 0
+
+// 历史消息里的审批卡片统一补全字段，并按 action_id 去重：
+// 后端 pending_actions 与 SSE confirm_required 是同一份 card_of() 结构，合并规则一致。
+function mergePendingActions(current, extra) {
+  const cards = Array.isArray(current) ? [...current] : []
+  const seen = new Set(cards.filter((card) => card.action_id).map((card) => card.action_id))
+  for (const raw of Array.isArray(extra) ? extra : []) {
+    const card = normalizeCard(raw)
+    if (!card.action_id || seen.has(card.action_id)) continue
+    seen.add(card.action_id)
+    cards.push(card)
+  }
+  return cards
+}
+
+function withPendingActions(item) {
+  return {
+    ...item,
+    pending_actions: mergePendingActions([], item.pending_actions),
+    // 历史消息的 Generative UI 卡片：统一规范化并按 widget_id / 内容签名去重，
+    // 旧记录没有该字段时为空数组
+    widgets: mergeWidgets([], item.widgets)
+  }
+}
 
 export function useChat() {
   // 空字符串表示新对话，第一条消息时由后端创建会话
@@ -96,12 +122,43 @@ export function useChat() {
 
     // 切到别的会话：排队中的消息属于旧上下文，直接清掉
     clearQueue()
-    records.value = res.data.items
+    records.value = res.data.items.map(withPendingActions)
     currentSessionId.value = session.session_id
     hasMore.value = res.data.has_more
     streamError.value = ''
+    // 历史里的卡片状态可能已被处理：用 pending 列表校正，避免显示可点的死按钮
+    await syncPendingActions()
     await refreshUsage()
     return true
+  }
+
+  // 用待处理列表校正历史卡片：pending 但已不在待办列表里的，说明已被处理或过期，
+  // 拆掉按钮防止对着死卡片点确认；待办列表里有、历史消息里没有的（如历史分页未覆盖）补挂上去。
+  async function syncPendingActions() {
+    if (!currentSessionId.value) return
+    let res
+    try {
+      res = await fetchPendingActions({ sessionId: currentSessionId.value })
+    } catch (e) {
+      return // 只做校正，失败不打断对话
+    }
+    if (!res || res.code !== 0) return
+    const items = Array.isArray(res.data?.items) ? res.data.items : []
+    const pendingIds = new Set(items.map((item) => item.action_id).filter(Boolean))
+
+    const known = new Set()
+    for (const record of records.value) {
+      for (const card of record.pending_actions || []) {
+        if (card.action_id) known.add(card.action_id)
+        card.stale = card.status === 'pending' && !pendingIds.has(card.action_id)
+      }
+    }
+
+    const missing = items.filter((item) => item.action_id && !known.has(item.action_id))
+    if (!missing.length || !records.value.length) return
+    // 补到最近一条消息上：历史分页没覆盖到的那张卡也不至于丢
+    const last = records.value[records.value.length - 1]
+    last.pending_actions = mergePendingActions(last.pending_actions, missing)
   }
 
   // 返回是否真的前插了更早的记录，供滚动位置恢复使用
@@ -125,8 +182,10 @@ export function useChat() {
       if (res.code !== 0) return false
 
       if (res.data.items.length) {
-        records.value = [...res.data.items, ...records.value]
+        records.value = [...res.data.items.map(withPendingActions), ...records.value]
         hasMore.value = res.data.has_more
+        // 翻出来的旧卡片同样要和待办列表对一次：已处理的卡片不能再显示可点按钮
+        await syncPendingActions()
         return true
       }
 
@@ -183,12 +242,26 @@ export function useChat() {
       }
     }
     // 图片先用本地预览，发送瞬间就能和文字一起显示
+    // 本轮的界面动作：卡片先以"正在打开"出现，执行完更新状态
+    const uiActions = []
+    // 本轮的审批卡片：后端 confirm_required 推来的挂起操作，按 action_id 去重
+    const pendingActions = []
+    const pendingIds = new Set()
+    // 本轮的 Generative UI 卡片：ui_widget 逐张推送，done.widgets 兜底补齐；
+    // 按 widget_id（缺省时按内容签名）去重，中断/出错落记录时同样带上
+    let widgets = []
     streaming.value = {
       question: displayText,
       text: '',
       thinking: '',
       tools: [],
       images: previews || [],
+      // 审批卡片：流式期间就可能挂起，先挂到当前这一轮
+      pendingActions,
+      // 对话气泡里的可视化卡片：后端推一张就追加一张
+      widgets,
+      // 链路 trace 在 done 时才有，流式期间为 null（思考面板不显示耗时摘要）
+      trace: null,
       stopped: false
     }
     controller = new AbortController()
@@ -199,8 +272,6 @@ export function useChat() {
     let answer = ''
     let thinkingText = ''
     const tools = []
-    // 本轮的界面动作：卡片先以"正在打开"出现，执行完更新状态
-    const uiActions = []
     const fallbackAttachments = imageIds.map((fileId, index) => ({
       file_id: fileId,
       name: previews?.[index]?.name || '',
@@ -269,8 +340,26 @@ export function useChat() {
             if (streaming.value) streaming.value.uiActions = [...uiActions]
           })
         },
+        onConfirmRequired: (data) => {
+          // 后端写工具被挂起：把卡片挂到当前这一轮，用户点确认后才真正执行。
+          // 同一 action_id 可能从多条路径推来（事件 + 循环结束兜底），按 ID 去重。
+          const card = normalizeCard(data)
+          if (!card.action_id || pendingIds.has(card.action_id)) return
+          pendingIds.add(card.action_id)
+          pendingActions.push(card)
+          if (streaming.value) streaming.value.pendingActions = [...pendingActions]
+        },
+        onUiWidget: (data) => {
+          // Generative UI：卡片只属于本轮回答，按 widget_id 去重后追加。
+          // 卡片是"锦上添花"，结构坏掉的直接丢弃，不影响正文与其它卡片。
+          widgets = mergeWidgets(widgets, [data])
+          if (streaming.value) streaming.value.widgets = widgets
+        },
         onDone: (data) => {
           currentSessionId.value = data.session_id
+          // done.widgets 与本轮逐条推送的 ui_widget 内容一致：断线/兜底时一次补齐
+          const finalWidgets = mergeWidgets(widgets, data.widgets)
+          widgets = finalWidgets
           records.value.push({
             id: data.id,
             user_message: displayText,
@@ -279,8 +368,15 @@ export function useChat() {
             tools: data.tools ?? [...tools],
             sources: data.sources || [],
             grounding: data.grounding || null,
+            // 本轮链路 trace：首字/总耗时、轮数、工具步与真实 token 用量。
+            // 刷新后由历史消息接口原样返回，两处都是同一个结构。
+            trace: data.trace || null,
             attachments: data.attachments || fallbackAttachments,
-            uiActions
+            uiActions,
+            // 本轮可视化卡片：刷新后由历史消息 widgets 原样恢复
+            widgets: finalWidgets,
+            // 本轮挂起的审批卡片：done 之后的确认不会丢失，刷新后由历史消息原样恢复
+            pending_actions: pendingActions
           })
           streaming.value = null
           // 回答结束、后端已落库：刷新上下文用量
@@ -293,7 +389,8 @@ export function useChat() {
             records.value = [...records.value, ...removedRecords]
             removedRecords = []
           } else {
-            // 后端已经保存了用户问题（output 为空），这里保留问题气泡
+            // 后端已经保存了用户问题（output 为空），这里保留问题气泡；
+            // 已推送的审批卡片与可视化卡片一并保留
             records.value.push({
               id: null,
               user_message: displayText,
@@ -301,7 +398,9 @@ export function useChat() {
               thinking: thinkingText,
               tools: [...tools],
               attachments: fallbackAttachments,
-              uiActions
+              uiActions,
+              widgets: [...widgets],
+              pending_actions: [...pendingActions]
             })
           }
           streaming.value = null
@@ -321,7 +420,9 @@ export function useChat() {
             thinking: thinkingText,
             tools: [...tools],
             attachments: fallbackAttachments,
-            uiActions
+            uiActions,
+            widgets: [...widgets],
+            pending_actions: [...pendingActions]
           })
         }
         streaming.value = null
@@ -337,7 +438,10 @@ export function useChat() {
           tools: [...tools],
           attachments: fallbackAttachments,
           stopped,
-          uiActions
+          uiActions,
+          // 卡片已落库：即使本轮被中断，挂起的审批仍可在界面上继续处理
+          widgets: [...widgets],
+          pending_actions: [...pendingActions]
         })
         streaming.value = null
       }

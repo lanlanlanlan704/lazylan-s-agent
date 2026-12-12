@@ -10,6 +10,9 @@ const props = defineProps({
   tools: { type: Array, default: () => [] },
   sources: { type: Array, default: () => [] },
   grounding: { type: Object, default: null },
+  // 本轮链路 trace：{ ttft_ms, duration_ms, llm_rounds, retrieval_ms, tool_spans, total_tokens, usage_source }
+  // 只有回答结束后才有；没有时不显示耗时摘要那一行
+  trace: { type: Object, default: null },
   streaming: { type: Boolean, default: false },
   hasAnswer: { type: Boolean, default: false }
 })
@@ -18,8 +21,43 @@ const hasGrounding = computed(
   () => Boolean(props.grounding && props.grounding.status && props.grounding.status !== 'skipped')
 )
 
+// trace 只有回答结束后才下发；没有、或字段全空时不显示耗时摘要
+const hasTrace = computed(() => Boolean(props.trace && props.trace.duration_ms))
+
+// 尽量短：首字 1.2s · 总 3.4s · 842 tokens（预估值加 ≈）
+const traceSummary = computed(() => {
+  if (!hasTrace.value) return ''
+  const trace = props.trace
+  const parts = []
+  if (trace.ttft_ms != null) parts.push(`首字 ${formatMs(trace.ttft_ms)}`)
+  parts.push(`总 ${formatMs(trace.duration_ms)}`)
+  const tokens = Number(trace.total_tokens) || 0
+  if (tokens) {
+    const prefix = trace.usage_source === 'api' ? '' : '≈'
+    parts.push(`${prefix}${formatTokens(tokens)} tokens`)
+  }
+  return parts.join(' · ')
+})
+
+function formatMs(value) {
+  const ms = Number(value) || 0
+  if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`
+  return `${Math.round(ms)}ms`
+}
+
+function formatTokens(value) {
+  const n = Number(value) || 0
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
+  return String(n)
+}
+
 const hasContent = computed(
-  () => Boolean(props.thinking) || props.tools.length > 0 || props.sources.length > 0 || hasGrounding.value
+  () =>
+    Boolean(props.thinking) ||
+    props.tools.length > 0 ||
+    props.sources.length > 0 ||
+    hasGrounding.value ||
+    hasTrace.value
 )
 
 const open = ref(props.streaming && !props.hasAnswer)
@@ -49,6 +87,10 @@ const summaryLabel = computed(() => {
   const detail = parts.length ? `（${parts.join(' · ')}）` : ''
   if (props.streaming && !props.hasAnswer) {
     return `正在思考${detail}`
+  }
+  // 没有思考过程、只剩耗时摘要时，不要说"已思考"
+  if (!props.thinking && !props.tools.length && !props.sources.length && !hasGrounding.value && hasTrace.value) {
+    return '本轮用时'
   }
   return `已思考${detail}`
 })
@@ -110,6 +152,11 @@ const groundingLabel = computed(() => {
         <div v-else class="grounding-detail">
           已核对 {{ grounding.checked_count }} 项具体数据（{{ (grounding.verified_claims || []).join('、') }}），均有依据支撑。
         </div>
+      </div>
+
+      <!-- 链路耗时与用量：低调的一行小字，回答结束后才有 -->
+      <div v-if="hasTrace" class="thinking-trace" :title="trace.usage_source === 'api' ? '用量由模型厂商返回' : '厂商未返回用量，按本地估算'">
+        {{ traceSummary }}
       </div>
     </div>
   </div>
@@ -256,6 +303,14 @@ const groundingLabel = computed(() => {
 .grounding-detail {
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* 链路耗时与用量：12px 以下的小字，比正文和依据更淡，不抢注意力 */
+.thinking-trace {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #64748b;
+  letter-spacing: 0.02em;
 }
 
 @keyframes think-pulse {

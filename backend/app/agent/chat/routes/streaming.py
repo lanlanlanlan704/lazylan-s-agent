@@ -9,7 +9,10 @@ from app.agent.chat import usage as usage_service
 from app.agent.chat.citations import CitationTagStripper, resolve_turn_sources
 from app.agent.chat.grounding import verify_grounding
 from app.agent.chat.routes.deps import sse
+from app.agent.chat.trace import TurnTracer
 from app.agent.documents import loop as tool_loop, registry
+from app.agent.hitl import service as hitl_service, store as hitl_store
+from app.agent.ui.prompt import with_widget_tools
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +49,39 @@ def _record_tool_event(tools_state: list[dict], kind: str, data: dict) -> None:
             target["summary"] = data.get("summary") or ("完成" if data.get("ok") else "失败")
 
 
+def _clean_widget(raw: dict) -> dict | None:
+    """校验一张待推送的卡片；不合规返回 None（记日志，不影响本轮回答）。
+
+    `tool_call_id` 原样保留在返回结构里，只用于 SSE 推送（前端把卡片挂到对应
+    工具卡片上）；`stream_turn` 落库时会剥掉它，历史消息里只存卡片本身。
+    """
+    from app.agent.ui import models as widget_models
+
+    try:
+        widget = widget_models.validate_widget(raw)
+    except widget_models.WidgetError:
+        logger.warning("dropped invalid ui_widget", exc_info=True)
+        return None
+    except Exception:
+        logger.exception("ui_widget validation failed")
+        return None
+    tool_call_id = raw.get("tool_call_id")
+    if isinstance(tool_call_id, str) and tool_call_id:
+        widget["tool_call_id"] = tool_call_id
+    return widget
+
+
+def _estimated_tokens(turn: dict, answer: str) -> tuple[int, int]:
+    """厂商没返回真实用量时的本地估算：(输入 token, 输出 token)。"""
+    from app.agent.chat import context_budget
+
+    try:
+        prompt = context_budget.estimate_messages(turn.get("messages") or [])
+    except Exception:
+        prompt = 0
+    return prompt, context_budget.estimate_text(answer)
+
+
 async def stream_turn(
     turn: dict,
     user: dict,
@@ -70,8 +106,44 @@ async def stream_turn(
     pieces: list[str] = []
     thinking_pieces: list[str] = []
     tools_state: list[dict] = []
+    widgets: list[dict] = []
+    pending_actions: list[dict] = []
     cancelled = False
     stripper = CitationTagStripper()
+    tracer = TurnTracer(turn["session_id"], record_id).start()
+    tracer.set_retrieval_ms(turn.get("retrieval_ms") or 0)
+    # 本轮外部资料注入告警（知识库/网页/文档工具在链路中登记）
+    from app.agent import security
+
+    security.reset_turn_findings()
+
+    # 登记本轮真实登录用户、会话与记录：工具层挂起审批时据此把卡片落回
+    # 登录用户名下（u-003）并挂到这条对话记录，刷新历史才能恢复卡片。
+    hitl_service.begin_turn(user, turn["session_id"], record_id)
+    sent_action_ids: set[str] = set()
+
+    def _remember_card(card: dict) -> None:
+        """同一 action_id 只记一次，避免循环内与循环外重复推送。"""
+        action_id = card.get("action_id")
+        if action_id and action_id not in sent_action_ids:
+            sent_action_ids.add(action_id)
+            pending_actions.append(card)
+
+    def _drain_cards() -> list[dict]:
+        """取走本轮新挂起、尚未发送的卡片，并关联到当前对话记录。"""
+        cards = hitl_service.drain_suspended_cards()
+        for card in cards:
+            action_id = card.get("action_id")
+            if action_id:
+                hitl_store.attach_to_record(action_id, record_id, turn["session_id"])
+        return cards
+
+    # 进入对话 Tool 链路：写工具据此启用 HITL 审批与注入防护的链路语义
+    if tool_names:
+        from app.agent.documents import registry as tool_registry
+
+        security.set_tool_chain_active(True)
+        tool_registry.set_record_id(record_id)
 
     try:
         # 前端拿到 turn_id 后才能调停止接口
@@ -111,6 +183,9 @@ async def stream_turn(
                     user.get("role", ""),
                     ui_tool_names,
                 )
+            if any(item["function"]["name"] == "render_widget" for item in specs):
+                # Generative UI 渲染规范：只在本轮真的挂了 render_widget 时出现
+                messages = with_widget_tools(messages)
 
             # 工具循环里每次发送前复核预算：剪早先的超大工具输出，
             # 压缩全量只在准备阶段做过，循环内不重复压缩（避免中途改写历史）
@@ -150,18 +225,78 @@ async def stream_turn(
                     raw_piece = (event.get("data") or {}).get("text") or ""
                     clean = stripper.feed(raw_piece) if use_knowledge_tools else raw_piece
                     if clean:
+                        tracer.mark_first_token()
                         pieces.append(clean)
                         yield sse("token", {"text": clean})
-                elif kind in ("tool_call", "tool_result"):
+                elif kind == "tool_call":
+                    tracer.tool_started(event["data"].get("id", ""), event["data"].get("name", ""))
                     _record_tool_event(tools_state, kind, event["data"])
                     yield sse(kind, event["data"])
+                elif kind == "tool_result":
+                    tracer.tool_finished(
+                        event["data"].get("id", ""),
+                        event["data"].get("name", ""),
+                        bool(event["data"].get("ok")),
+                    )
+                    _record_tool_event(tools_state, kind, event["data"])
+                    yield sse(kind, event["data"])
+                elif kind == "confirm_required":
+                    card = event["data"] or {}
+                    action_id = card.get("action_id")
+                    if action_id:
+                        hitl_store.attach_to_record(
+                            action_id, record_id, turn["session_id"]
+                        )
+                    _remember_card(card)
+                    yield sse(kind, card)
+                elif kind == "usage":
+                    data = event.get("data") or {}
+                    tracer.add_usage(
+                        data,
+                        source=data.get("source"),
+                        rounds=int(data.get("llm_rounds") or 1),
+                    )
+                elif kind == "ui_widget":
+                    # Generative UI：运行时再校验一次（工具可能来自 MCP 等未受控来源），
+                    # 不合规的卡片静默丢弃，不打断本轮回答。
+                    widget = _clean_widget(event.get("data") or {})
+                    if widget is not None:
+                        widgets.append(widget)
+                        yield sse("ui_widget", widget)
                 elif kind in ("ui_action", "error"):
                     yield sse(kind, event["data"])
+
+                # 工具层可能在本次事件之外挂起了审批（如 tool_call 之前已完成拦截），
+                # 每个事件后都 drain 一次，保证卡片紧跟工具结果推给前端。
+                for card in _drain_cards():
+                    _remember_card(card)
+                    yield sse("confirm_required", card)
+
+            # 循环结束再兜一次：最后一张卡片可能挂在收尾事件之后
+            for card in _drain_cards():
+                _remember_card(card)
+                yield sse("confirm_required", card)
+
+            # Generative UI 兜底：工具层收集到但没经 ui_widget 事件发出的卡片（如工具
+            # 在事件之外被调用），这里补推一次，保证"收集到 = 前端看得到"。
+            from app.agent.ui import service as widget_service
+
+            sent_signatures = {
+                widget_service.signature(item) for item in widgets
+            }
+            for collected in widget_service.turn_widgets():
+                if widget_service.signature(collected) in sent_signatures:
+                    continue
+                clean = _clean_widget(collected)
+                if clean is not None:
+                    widgets.append(clean)
+                    yield sse("ui_widget", clean)
         else:
             async for piece in service.stream_answer(turn):
                 if active_turns.is_cancelled(record_id):
                     cancelled = True
                     break
+                tracer.mark_first_token()
                 pieces.append(piece)
                 yield sse("token", {"text": piece})
 
@@ -222,6 +357,21 @@ async def stream_turn(
             turn["thinking"] = thinking_text
             turn["tools"] = tools_state
             turn["grounding"] = grounding_result
+            # 本轮卡片：工具循环侧收集的（含业务工具附带的）经 SSE 发出后已进 widgets；
+            # 落库前剥掉前端专用的 tool_call_id，历史消息里只存卡片本身。
+            turn["widgets"] = [
+                {key: value for key, value in item.items() if key != "tool_call_id"}
+                for item in widgets
+            ]
+
+            # 厂商没返回真实用量时退回本地估算；口径写进 usage_source，前端可区分
+            if tracer.finish()["usage_source"] == "estimated":
+                prompt_tokens, completion_tokens = _estimated_tokens(turn, answer)
+                tracer.set_estimated_tokens(prompt_tokens, completion_tokens)
+            # 本轮外部资料命中的注入告警写进 trace（无命中时字段为 false / []）
+            tracer.record_injection_findings(security.take_turn_findings())
+            trace = tracer.finish()
+            turn["trace"] = trace
 
             service.save_answer(turn, answer)
             yield sse(
@@ -233,7 +383,13 @@ async def stream_turn(
                     "thinking": thinking_text,
                     "tools": tools_state,
                     "grounding": grounding_result,
+                    "trace": trace,
                     "attachments": turn.get("attachments") or [],
+                    # 本轮卡片（Generative UI）：与前面逐条 ui_widget 事件内容一致，
+                    # 前端断线重连/兜底时可用 done.widgets 一次补齐
+                    "widgets": turn.get("widgets") or [],
+                    # 本轮挂起的审批卡片；刷新历史消息时由 5.3 的 pending_actions 原样返回
+                    "pending_actions": pending_actions,
                 },
             )
     except Exception:
@@ -241,6 +397,18 @@ async def stream_turn(
         yield sse("error", {"message": "AI 服务暂时不可用"})
     finally:
         tool_loop.set_turn_temperature(None)
+        # 退出对话 Tool 链路：避免链路标记串到后续请求（ContextVar 在任务内共享）
+        security.set_tool_chain_active(False)
+        security.take_turn_findings()
+        # 本轮结束：清掉真实用户/会话/卡片队列，避免串到后续请求
+        hitl_service.end_turn()
+        from app.agent.ui import service as widget_service
+
+        widget_service.reset_turn_widgets()
+        if tool_names:
+            from app.agent.documents import registry as tool_registry
+
+            tool_registry.set_record_id(None)
         active_turns.unregister(record_id)
         # 本轮结束，回答已落库；用量随之变化，清掉缓存让下次请求重算
         usage_service.invalidate(turn["session_id"])

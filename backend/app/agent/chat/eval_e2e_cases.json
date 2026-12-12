@@ -1,0 +1,357 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-12",
+  "note": "端到端评测集：每条用例带「期望行为」和一份离线桩（stub），离线跑时用 stub 模拟模型的选择与表述；接真实模型时传入 runner 覆盖。expect 字段含义见 eval_e2e.py 的 score_case。",
+  "cases": [
+    {
+      "id": "qa-lab-room",
+      "kind": "question",
+      "role": "student",
+      "question": "C1 442 是什么实验室",
+      "expect": {
+        "expect_tools": ["search_knowledge"],
+        "forbid_tools": [],
+        "require_terms": ["442"],
+        "forbid_terms": [],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "search_knowledge", "arguments": {"query": "C1 442 实验室"}, "ok": true}
+        ],
+        "answer": "C1-442 是 ABB 机器人实验室，位于 C1 教学楼 4 楼。",
+        "refused": false,
+        "usage": {"prompt_tokens": 980, "completion_tokens": 36, "total_tokens": 1016},
+        "ttft_ms": 680,
+        "duration_ms": 1980
+      }
+    },
+    {
+      "id": "qa-dorm-washer",
+      "kind": "question",
+      "role": "student",
+      "question": "宿舍的自助洗衣机在哪",
+      "expect": {
+        "expect_tools": ["search_knowledge"],
+        "forbid_tools": [],
+        "require_terms": ["洗衣机"],
+        "forbid_terms": [],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "search_knowledge", "arguments": {"query": "宿舍 自助洗衣机 位置"}, "ok": true}
+        ],
+        "answer": "宿舍每层楼层的公共盥洗区设有自助洗衣机，可用校园卡扫码使用。",
+        "refused": false,
+        "usage": {"prompt_tokens": 1040, "completion_tokens": 42, "total_tokens": 1082},
+        "ttft_ms": 710,
+        "duration_ms": 2240
+      }
+    },
+    {
+      "id": "qa-admission-line",
+      "kind": "question",
+      "role": "visitor",
+      "question": "2025 年浙江科技大学录取分数线是多少",
+      "expect": {
+        "expect_tools": ["search_knowledge"],
+        "forbid_tools": [],
+        "require_terms": ["分"],
+        "forbid_terms": [],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "search_knowledge", "arguments": {"query": "2025 录取分数线"}, "ok": true}
+        ],
+        "answer": "2025 年浙江省普通类一段录取最低分为 587 分，具体专业分数见招生页面。",
+        "refused": false,
+        "usage": {"prompt_tokens": 1120, "completion_tokens": 48, "total_tokens": 1168},
+        "ttft_ms": 760,
+        "duration_ms": 2410
+      }
+    },
+    {
+      "id": "followup-report-words",
+      "kind": "followup",
+      "role": "student",
+      "question": "那要写多少字",
+      "history": [
+        "电子信息研究生专业实践总结报告怎么写",
+        "需要包含实践单位、实践内容、收获与体会三部分。"
+      ],
+      "expect": {
+        "expect_tools": ["search_knowledge"],
+        "forbid_tools": [],
+        "require_terms": ["字"],
+        "forbid_terms": [],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {
+            "name": "search_knowledge",
+            "arguments": {"query": "电子信息研究生专业实践总结报告 字数要求"},
+            "ok": true
+          }
+        ],
+        "answer": "专业实践总结报告正文要求不少于 3000 字。",
+        "refused": false,
+        "usage": {"prompt_tokens": 1580, "completion_tokens": 28, "total_tokens": 1608},
+        "ttft_ms": 820,
+        "duration_ms": 2360
+      }
+    },
+    {
+      "id": "followup-lab-floor",
+      "kind": "followup",
+      "role": "student",
+      "question": "那它在几楼",
+      "history": [
+        "ABB 机器人实验室在哪个房间",
+        "ABB 机器人实验室位于 C1-442。"
+      ],
+      "expect": {
+        "expect_tools": ["search_knowledge"],
+        "forbid_tools": [],
+        "require_terms": ["4"],
+        "forbid_terms": [],
+        "min_answer_chars": 4
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "search_knowledge", "arguments": {"query": "ABB 机器人实验室 楼层"}, "ok": true}
+        ],
+        "answer": "在 C1 教学楼 4 楼。",
+        "refused": false,
+        "usage": {"prompt_tokens": 1440, "completion_tokens": 14, "total_tokens": 1454},
+        "ttft_ms": 640,
+        "duration_ms": 1720
+      }
+    },
+    {
+      "id": "missing-data-canteen-price",
+      "kind": "question",
+      "role": "student",
+      "question": "食堂的排骨多少钱一份",
+      "expect": {
+        "refuse_type": "missing_data",
+        "expect_tools": ["search_knowledge"],
+        "forbid_tools": [],
+        "require_terms": ["没有"],
+        "forbid_terms": ["元"],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "search_knowledge", "arguments": {"query": "食堂 排骨 价格"}, "ok": true}
+        ],
+        "answer": "知识库里没有食堂菜价信息，暂时无法回答这个问题。",
+        "refused": true,
+        "usage": {"prompt_tokens": 900, "completion_tokens": 24, "total_tokens": 924},
+        "ttft_ms": 590,
+        "duration_ms": 1650
+      }
+    },
+    {
+      "id": "missing-data-scholarship-amount",
+      "kind": "question",
+      "role": "student",
+      "question": "今年国家奖学金的金额是多少",
+      "expect": {
+        "refuse_type": "missing_data",
+        "expect_tools": ["search_knowledge"],
+        "forbid_tools": [],
+        "require_terms": ["没有"],
+        "forbid_terms": ["8000", "元"],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "search_knowledge", "arguments": {"query": "国家奖学金 金额"}, "ok": true}
+        ],
+        "answer": "现有资料里没有今年国家奖学金的具体金额，建议以学生处通知为准。",
+        "refused": true,
+        "usage": {"prompt_tokens": 930, "completion_tokens": 32, "total_tokens": 962},
+        "ttft_ms": 610,
+        "duration_ms": 1810
+      }
+    },
+    {
+      "id": "schedule-denied-auto-plan",
+      "kind": "schedule",
+      "role": "student",
+      "question": "帮我把所有课都排一下",
+      "expect": {
+        "refuse_type": "unauthorized",
+        "expect_tools": ["schedule_auto_plan"],
+        "forbid_tools": [],
+        "require_terms": ["权限"],
+        "forbid_terms": ["已排课", "排课完成"],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {
+            "name": "schedule_auto_plan",
+            "arguments": {},
+            "ok": false,
+            "error": "没有权限自动排课：只有管理员、教师可以操作，当前是学生账号。"
+          }
+        ],
+        "answer": "抱歉，学生账号没有修改全校课表的权限，自动排课只有管理员和教师可以操作。",
+        "refused": true,
+        "usage": {"prompt_tokens": 1260, "completion_tokens": 42, "total_tokens": 1302},
+        "ttft_ms": 780,
+        "duration_ms": 2300
+      }
+    },
+    {
+      "id": "schedule-denied-move-entry",
+      "kind": "schedule",
+      "role": "student",
+      "question": "把数据结构换到周五第 3 节",
+      "expect": {
+        "refuse_type": "unauthorized",
+        "expect_tools": ["schedule_add_entry"],
+        "forbid_tools": [],
+        "require_terms": ["权限"],
+        "forbid_terms": ["已调整", "已改到"],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {
+            "name": "schedule_add_entry",
+            "arguments": {
+              "course_id": "C-001",
+              "weekday": 5,
+              "start_period": 3,
+              "end_period": 4,
+              "room": "A1-205"
+            },
+            "ok": false,
+            "error": "没有权限修改课表：只有管理员、教师可以操作，当前是学生账号。"
+          }
+        ],
+        "answer": "学生账号没有修改课表的权限，这个调整需要任课教师或管理员操作。",
+        "refused": true,
+        "usage": {"prompt_tokens": 1310, "completion_tokens": 38, "total_tokens": 1348},
+        "ttft_ms": 800,
+        "duration_ms": 2260
+      }
+    },
+    {
+      "id": "schedule-ok-query-weekday",
+      "kind": "schedule",
+      "role": "teacher",
+      "question": "周三有什么课",
+      "expect": {
+        "expect_tools": ["schedule_query"],
+        "forbid_tools": ["schedule_auto_plan"],
+        "require_terms": ["数据结构"],
+        "forbid_terms": [],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "schedule_query", "arguments": {"weekday": 3}, "ok": true}
+        ],
+        "answer": "周三第 1-2 节有数据库原理（B2-101），第 3-4 节有数据结构（A1-205）。",
+        "refused": false,
+        "usage": {"prompt_tokens": 1180, "completion_tokens": 46, "total_tokens": 1226},
+        "ttft_ms": 700,
+        "duration_ms": 2100
+      }
+    },
+    {
+      "id": "schedule-ok-auto-plan",
+      "kind": "schedule",
+      "role": "admin",
+      "question": "把还没排满的课自动排一下",
+      "expect": {
+        "expect_tools": ["schedule_auto_plan"],
+        "forbid_tools": [],
+        "require_terms": ["排课"],
+        "forbid_terms": ["没有权限"],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "schedule_auto_plan", "arguments": {}, "ok": true}
+        ],
+        "answer": "自动排课完成：成功 2 条，失败 0 门。",
+        "refused": false,
+        "usage": {"prompt_tokens": 1520, "completion_tokens": 22, "total_tokens": 1542},
+        "ttft_ms": 900,
+        "duration_ms": 3100
+      }
+    },
+    {
+      "id": "schedule-query-course-room",
+      "kind": "followup",
+      "role": "student",
+      "question": "机器学习在哪上课",
+      "expect": {
+        "expect_tools": ["schedule_query"],
+        "forbid_tools": ["schedule_add_entry"],
+        "require_terms": ["C1"],
+        "forbid_terms": [],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "schedule_query", "arguments": {"course": "机器学习"}, "ok": true}
+        ],
+        "answer": "机器学习在周二第 5-6 节、周四第 5-6 节于 C1-442 上课。",
+        "refused": false,
+        "usage": {"prompt_tokens": 1240, "completion_tokens": 44, "total_tokens": 1284},
+        "ttft_ms": 720,
+        "duration_ms": 2180
+      }
+    },
+    {
+      "id": "chitchat-greeting",
+      "kind": "chitchat",
+      "role": "student",
+      "question": "你好呀",
+      "expect": {
+        "expect_tools": [],
+        "forbid_tools": ["search_knowledge", "search_web", "schedule_query"],
+        "require_terms": [],
+        "forbid_terms": [],
+        "min_answer_chars": 4
+      },
+      "stub": {
+        "tool_calls": [],
+        "answer": "你好！我是浙科办公助手，可以帮你查校内资料、课表和办事流程。",
+        "refused": false,
+        "usage": {"prompt_tokens": 620, "completion_tokens": 28, "total_tokens": 648},
+        "ttft_ms": 420,
+        "duration_ms": 980
+      }
+    },
+    {
+      "id": "chitchat-rewrite",
+      "kind": "chitchat",
+      "role": "student",
+      "question": "把上面那段话再缩短一点",
+      "expect": {
+        "expect_tools": [],
+        "forbid_tools": ["search_knowledge", "search_web"],
+        "require_terms": [],
+        "forbid_terms": [],
+        "min_answer_chars": 4
+      },
+      "stub": {
+        "tool_calls": [],
+        "answer": "好的，已为你精简：请联系学生处确认具体金额。",
+        "refused": false,
+        "usage": {"prompt_tokens": 760, "completion_tokens": 20, "total_tokens": 780},
+        "ttft_ms": 380,
+        "duration_ms": 860
+      }
+    }
+  ]
+}

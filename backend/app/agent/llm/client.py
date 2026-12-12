@@ -135,8 +135,41 @@ def is_llm_configured() -> bool:
     return bool(settings["base_url"] and settings["api_key"])
 
 
-async def iter_sse_events(lines):
-    """从 OpenAI 兼容的 SSE 行中拆出 thinking 与 text 事件。"""
+def normalize_usage(raw) -> dict | None:
+    """把厂商返回的 usage 对象归一化成 prompt/completion/total 三个整数。
+
+    不同厂商字段名一致但类型偶尔是字符串或缺失；解析不出来就返回 None，
+    由上层退回本地估算，不伪造"真实用量"。
+    """
+    if not isinstance(raw, dict):
+        return None
+
+    def _int(key: str) -> int:
+        try:
+            return max(0, int(raw.get(key) or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    prompt = _int("prompt_tokens")
+    completion = _int("completion_tokens")
+    total = _int("total_tokens")
+    if not total:
+        total = prompt + completion
+    if not (prompt or completion or total):
+        return None
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": total,
+    }
+
+
+async def iter_sse_events(lines, include_usage: bool = True):
+    """从 OpenAI 兼容的 SSE 行中拆出 thinking、text 与 usage 事件。
+
+    include_usage 为真时读取尾包里的 usage；开启 include_usage 后，
+    部分厂商会单独发一条 choices 为空、只带 usage 的包，必须先读 usage 再跳过。
+    """
     splitter = ThinkTagSplitter()
     async for line in lines:
         line = line.strip()
@@ -149,9 +182,20 @@ async def iter_sse_events(lines):
 
         try:
             chunk = json.loads(data)
-            delta = chunk["choices"][0]["delta"]
-        except (json.JSONDecodeError, KeyError, IndexError, TypeError):
+        except json.JSONDecodeError:
             continue
+        if not isinstance(chunk, dict):
+            continue
+
+        if include_usage:
+            usage = normalize_usage(chunk.get("usage"))
+            if usage is not None:
+                yield {"type": "usage", "usage": usage}
+
+        choices = chunk.get("choices") or []
+        if not choices:
+            continue
+        delta = choices[0].get("delta") or {}
 
         reasoning = extract_reasoning_delta(delta)
         if reasoning:
@@ -173,45 +217,73 @@ async def parse_sse_deltas(lines):
             yield event["text"]
 
 
-async def stream_chat_events(messages: list[dict], temperature: float | None = None):
-    """流式调用模型，逐段产出 {"type": "thinking" | "text", "text": ...}。"""
+def _stream_payload(messages: list[dict], temperature: float | None, include_usage: bool) -> dict:
     settings = get_llm_settings()
-    url = settings["base_url"].rstrip("/") + "/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings['api_key']}",
-        "Content-Type": "application/json",
-    }
     payload = {
         "model": settings["model"],
         "messages": messages,
         "temperature": _effective_temperature(temperature),
         "stream": True,
     }
+    if include_usage:
+        payload["stream_options"] = {"include_usage": True}
+    return payload
 
+
+def _stream_headers() -> dict:
+    settings = get_llm_settings()
+    return {
+        "Authorization": f"Bearer {settings['api_key']}",
+        "Content-Type": "application/json",
+    }
+
+
+def _stream_url() -> str:
+    return get_llm_settings()["base_url"].rstrip("/") + "/chat/completions"
+
+
+async def stream_chat_events(messages: list[dict], temperature: float | None = None, include_usage: bool | None = None):
+    """流式调用模型，逐段产出 {"type": "thinking" | "text" | "usage", ...}。
+
+    include_usage 默认取配置开关（LLM_STREAM_INCLUDE_USAGE）；开启时尾包带真实用量，
+    以 {"type": "usage", "usage": {...}} 产出，调用方据此落库。
+    """
+    if include_usage is None:
+        include_usage = config.llm_stream_include_usage()
+    settings = get_llm_settings()
     async with httpx.AsyncClient(timeout=settings["timeout"]) as client:
-        async with client.stream("POST", url, headers=headers, json=payload) as resp:
+        async with client.stream(
+            "POST",
+            _stream_url(),
+            headers=_stream_headers(),
+            json=_stream_payload(messages, temperature, include_usage),
+        ) as resp:
             resp.raise_for_status()
-            async for event in iter_sse_events(resp.aiter_lines()):
+            async for event in iter_sse_events(resp.aiter_lines(), include_usage=include_usage):
                 yield event
+
+
+async def parse_sse_usage(lines, include_usage: bool = True):
+    """只取流式响应里的真实用量；没有 usage 时返回 None。"""
+    usage = None
+    async for event in iter_sse_events(lines, include_usage=include_usage):
+        if event["type"] == "usage":
+            usage = event["usage"]
+    return usage
 
 
 async def stream_chat_completion(messages: list[dict], temperature: float | None = None):
     """流式调用模型，逐段产出文本增量。"""
     settings = get_llm_settings()
-    url = settings["base_url"].rstrip("/") + "/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {settings['api_key']}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "model": settings["model"],
-        "messages": messages,
-        "temperature": _effective_temperature(temperature),
-        "stream": True,
-    }
-
+    include_usage = config.llm_stream_include_usage()
     async with httpx.AsyncClient(timeout=settings["timeout"]) as client:
-        async with client.stream("POST", url, headers=headers, json=payload) as resp:
+        async with client.stream(
+            "POST",
+            _stream_url(),
+            headers=_stream_headers(),
+            json=_stream_payload(messages, temperature, include_usage),
+        ) as resp:
             resp.raise_for_status()
-            async for text in parse_sse_deltas(resp.aiter_lines()):
-                yield text
+            async for event in iter_sse_events(resp.aiter_lines(), include_usage=include_usage):
+                if event["type"] == "text":
+                    yield event["text"]

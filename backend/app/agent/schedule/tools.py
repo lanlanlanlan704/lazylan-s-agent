@@ -7,7 +7,9 @@ from app.agent.documents.registry import (
     current_username,
     tool,
 )
+from app.agent.hitl import service as hitl
 from app.agent.schedule import service, store
+from app.agent.ui import service as widget_service
 
 # 聊天里命中排课意图时只暴露这几个工具
 SCHEDULE_TOOL_NAMES = [
@@ -57,6 +59,49 @@ def _require_role(allowed: set[str], action: str) -> str:
     return role
 
 
+def _require_course(course_id: str) -> dict:
+    """参数前置校验：课程号不能为空且必须存在。
+
+    写操作在挂起审批之前调用——不存在的课程号属于参数错误，应当直接拒绝，
+    不要生成一张注定执行失败的审批卡片。
+    """
+    course_id = (course_id or "").strip()
+    if not course_id:
+        raise ToolError("course_id 不能为空，请先调 schedule_list_courses 查课程号")
+    course = store.get_course(course_id)
+    if course is None:
+        raise ToolError(f"没有这门课：{course_id}")
+    return course
+
+
+def _validate_entry_args(
+    course_id: str,
+    weekday: int,
+    start_period: int,
+    end_period: int,
+    room: str,
+) -> None:
+    """新增排课的参数前置校验：课程存在、周几/节次合法、教室非空。
+
+    这些是参数本身的非法组合，与冲突检测无关，应在挂起审批前就拒绝。
+    """
+    _require_course(course_id)
+    try:
+        weekday = int(weekday)
+        start_period = int(start_period)
+        end_period = int(end_period)
+    except (TypeError, ValueError):
+        raise ToolError("weekday、start_period、end_period 必须是整数") from None
+    if not 1 <= weekday <= 7:
+        raise ToolError(f"weekday 必须是 1～7（周一～周日），收到 {weekday}")
+    if start_period < 1 or end_period < start_period:
+        raise ToolError(
+            f"节次不合法：第 {start_period}-{end_period} 节，需满足 1 ≤ 起始节 ≤ 结束节"
+        )
+    if not (room or "").strip():
+        raise ToolError("room 不能为空，请指定教室")
+
+
 def _current_student_id() -> str:
     """学生账号的用户名就是学号，选课/我的课表都按它来找学生档案。
 
@@ -87,7 +132,18 @@ def schedule_list_courses() -> dict:
     """
     student_id = current_username() if current_role() == "student" else None
     catalog = service.course_catalog(student_id)
-    return {"total": len(catalog["items"]), **catalog}
+    # 顺带产出选课候选卡片（最多 20 门，卡片只是摘要，完整清单仍在返回文本里）
+    widget = widget_service.course_picker_widget(
+        catalog["items"],
+        title="可选课程" if student_id else "课程清单",
+        hint=(
+            f"共 {len(catalog['items'])} 门，已选 {catalog['enrolled_count']} 门、"
+            f"{catalog['credits_total']}/{catalog['credit_cap']} 学分"
+            if student_id
+            else ""
+        ),
+    )
+    return widget_service.attach({"total": len(catalog["items"]), **catalog}, widget)
 
 
 @tool
@@ -107,7 +163,13 @@ def schedule_query(
     )
     if result["total"] == 0:
         raise ToolError("没有查到符合条件的排课记录，可能这位教师还没有排课")
-    return result
+    # 顺带产出课表网格卡片；构建失败只是没有卡片，不影响原有返回文本
+    widget = widget_service.timetable_widget(
+        result["days"],
+        title="课表" if not (teacher or course) else f"{course or teacher} 课表",
+        total=result["total"],
+    )
+    return widget_service.attach(result, widget)
 
 
 @tool
@@ -124,6 +186,21 @@ def schedule_add_entry(
     这是改全校课表的操作，只有管理员和教师能用；学生想加课、调课时如实说明没有权限。
     """
     _require_role(STAFF_ROLES, "修改课表")
+    # 参数前置校验：课程不存在、周几/节次非法、教室为空都直接拒绝
+    _validate_entry_args(course_id, weekday, start_period, end_period, room)
+    # 人工审批：权限与参数校验通过后才挂起，避免非法请求被包装成"待确认"
+    pending = hitl.maybe_suspend(
+        "schedule_add_entry",
+        {
+            "course_id": course_id,
+            "weekday": weekday,
+            "start_period": start_period,
+            "end_period": end_period,
+            "room": room,
+        },
+    )
+    if pending is not None:
+        return pending
     try:
         entry = store.add_entry(course_id, weekday, start_period, end_period, room)
     except store.ScheduleConflict as exc:
@@ -157,6 +234,16 @@ def schedule_auto_plan(
     这是改全校课表的操作，只有管理员和教师能用。
     """
     _require_role(STAFF_ROLES, "自动排课")
+    pending = hitl.maybe_suspend(
+        "schedule_auto_plan",
+        {
+            "course_ids": list(course_ids or []),
+            "rooms": list(rooms or []),
+            "weekdays": list(weekdays or []),
+        },
+    )
+    if pending is not None:
+        return pending
     if not course_ids:
         courses = store.list_courses()
         if not courses:
@@ -227,6 +314,15 @@ def schedule_import_students(file_id: str = "", filename: str = "") -> dict:
         raise ToolError("当前没有用户上下文，无法导入")
     try:
         target = service.resolve_import_file(user_id, file_id, filename)
+    except ValueError as exc:
+        raise ToolError(str(exc))
+    # 文件确认存在后才挂起审批
+    pending = hitl.maybe_suspend(
+        "schedule_import_students", {"file_id": target, "filename": filename}
+    )
+    if pending is not None:
+        return pending
+    try:
         result = service.import_students(user_id, target)
     except ValueError as exc:
         raise ToolError(str(exc))
@@ -249,6 +345,15 @@ def schedule_import_choices(file_id: str = "", filename: str = "") -> dict:
         raise ToolError("当前没有用户上下文，无法导入")
     try:
         target = service.resolve_import_file(user_id, file_id, filename)
+    except ValueError as exc:
+        raise ToolError(str(exc))
+    # 文件确认存在后才挂起审批
+    pending = hitl.maybe_suspend(
+        "schedule_import_choices", {"file_id": target, "filename": filename}
+    )
+    if pending is not None:
+        return pending
+    try:
         result = service.import_choices(user_id, target)
     except ValueError as exc:
         raise ToolError(str(exc))
@@ -304,9 +409,16 @@ def schedule_my_timetable() -> dict:
     学生问"我的课表""我周四有什么课"时使用，不需要让学生报学号。
     """
     try:
-        return service.my_timetable(_current_student_id())
+        result = service.my_timetable(_current_student_id())
     except service.EnrollError as exc:
         raise ToolError(exc.message)
+    widget = widget_service.timetable_widget(
+        result["days"],
+        title="我的课表",
+        total=len(result["courses"]),
+        footer=f"已选 {len(result['courses'])} 门，共 {result['total_credits']} 学分",
+    )
+    return widget_service.attach(result, widget)
 
 
 @tool
@@ -316,9 +428,15 @@ def schedule_my_courses() -> dict:
     学生问"我选了哪些课""我还差多少学分"时使用。
     """
     try:
-        return service.my_courses(_current_student_id())
+        result = service.my_courses(_current_student_id())
     except service.EnrollError as exc:
         raise ToolError(exc.message)
+    widget = widget_service.course_picker_widget(
+        result["items"],
+        title="已选课程",
+        hint=f"共 {len(result['items'])} 门，{result['total_credits']}/{result['credit_cap']} 学分",
+    )
+    return widget_service.attach(result, widget)
 
 
 @tool
@@ -330,6 +448,11 @@ def schedule_enroll(course_id: str) -> dict:
     需要如实告诉学生是哪一类冲突，不要替他隐瞒或换个说法。
     """
     student_id = _current_student_id()
+    # 参数前置校验：课程不存在属于参数错误，直接报错，不生成审批卡片
+    _require_course(course_id)
+    pending = hitl.maybe_suspend("schedule_enroll", {"course_id": course_id})
+    if pending is not None:
+        return pending
     try:
         result = service.enroll(student_id, course_id)
     except service.EnrollError as exc:
@@ -346,12 +469,45 @@ def schedule_enroll(course_id: str) -> dict:
 
 
 @tool
+def schedule_enroll_many(course_ids: list[str]) -> dict:
+    """给当前登录学生一次提交多门课，逐门返回成功或失败原因，一门失败不影响其它门。
+
+    学生确认选课方案后使用；course_ids 每次最多 20 门。
+    失败原因必须如实转述（时间冲突 / 满员 / 超学分 / 已选过），不要隐瞒或换说法。
+    """
+    student_id = _current_student_id()
+    ids = [str(item).strip() for item in (course_ids or []) if str(item).strip()]
+    if not ids:
+        raise ToolError("course_ids 不能为空")
+    if len(ids) > 20:
+        raise ToolError("一次最多提交 20 门课")
+
+    pending = hitl.maybe_suspend("schedule_enroll_many", {"course_ids": ids})
+    if pending is not None:
+        return pending
+
+    result = service.enroll_many(student_id, ids)
+    return {
+        "summary": (
+            f"批量选课完成：成功 {result['ok_count']} 门，"
+            f"失败 {result['failed_count']} 门"
+        ),
+        **result,
+    }
+
+
+@tool
 def schedule_drop(course_id: str) -> dict:
     """退掉当前学生已选的一门课，释放名额和时段。
 
     学生说"退掉这门""换一门"时使用；退课后可以再选别的课。
     """
     student_id = _current_student_id()
+    # 参数前置校验：课程不存在时退课必然失败，先拒绝再谈审批
+    _require_course(course_id)
+    pending = hitl.maybe_suspend("schedule_drop", {"course_id": course_id})
+    if pending is not None:
+        return pending
     try:
         result = service.drop(student_id, course_id)
     except service.EnrollError as exc:

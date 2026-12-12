@@ -143,7 +143,9 @@ def test_parse_completion_full_extracts_thinking():
             }
         ]
     }
-    text, thinking, calls = parse_completion_full(body)
+    text, thinking, calls, usage = parse_completion_full(body)
     assert text == "最终结论"
     assert thinking == "先想一步再想一步"
     assert calls == []
+    # 没给 usage 时返回 None，调用方据此退回本地估算
+    assert usage is None

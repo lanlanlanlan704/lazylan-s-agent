@@ -22,6 +22,34 @@ export async function fetchContextUsage(sessionId) {
   return request(`/agent/sessions/${sessionId}/context-usage`)
 }
 
+// 对话链路汇总（契约 5.32）：首字/耗时/轮数/工具/token 聚合指标，不含聊天正文。
+// scope=mine 只统计自己；scope=all 仅管理员可用（非管理员返回 1003）。
+export async function fetchTraceSummary({ sessionId = '', limit = 100, scope = 'mine' } = {}) {
+  const params = new URLSearchParams({ limit: String(limit), scope })
+  if (sessionId) params.set('session_id', sessionId)
+  return request(`/agent/trace/summary?${params.toString()}`)
+}
+
+// 待处理审批列表（契约 HITL，GET /agent/hitl/pending）：默认只返回自己的；
+// includeAll 仅管理员有效，可看全部人的待办。返回 data.items = 审批卡片数组。
+export async function fetchPendingActions({ sessionId = '', includeAll = false } = {}) {
+  const params = new URLSearchParams()
+  if (sessionId) params.set('session_id', sessionId)
+  if (includeAll) params.set('include_all', 'true')
+  const query = params.toString()
+  return request(`/agent/hitl/pending${query ? `?${query}` : ''}`)
+}
+
+// 处理一条审批（POST /agent/hitl/{action_id}/resolve）：
+// decision 只能是 approve（执行）或 reject（只拒绝），note 可选。
+// 返回 data = 最终卡片（status / result / result_json / note / resolved_at）。
+export async function resolveHitlAction(actionId, decision, note = '') {
+  return request(`/agent/hitl/${encodeURIComponent(actionId)}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, note: note || '' })
+  })
+}
+
 // 更新会话：标题和/或置顶状态
 export async function updateSession(sessionId, payload) {
   return request(`/agent/sessions/${sessionId}`, {
@@ -219,7 +247,8 @@ export async function generateStream(question, sessionId, outputType = "", useTe
   })
 }
 
-// 流式对话：后端以 SSE 推送 thinking / token / tool_call / tool_result / ui_action / done / error
+// 流式对话：后端以 SSE 推送 thinking / token / tool_call / tool_result / ui_action /
+// ui_widget / confirm_required / done / error
 export async function chatStream(
   question,
   sessionId,
@@ -232,6 +261,8 @@ export async function chatStream(
     onToolCall,
     onToolResult,
     onUiAction,
+    onUiWidget,
+    onConfirmRequired,
     signal,
     imageFileIds,
     uiContext,
@@ -242,6 +273,7 @@ export async function chatStream(
   // 参数分别是：用户的问题、当前会话 ID、和自己定义的回调
   // uiContext / uiFeedback：界面动作（见 ui/ 目录），后端据此挂界面工具、纠正失败说法
   // replaceRecordId：原地替换某一轮（重新发送 / 重新编辑后发送），后端删除该轮及之后
+  // onUiWidget：Generative UI 卡片（契约 5.1 ui_widget 事件），done.widgets 兜底由调用方合并
   const send = async () => {
     await ensureSession()
     const headers = { 'Content-Type': 'application/json' }
@@ -290,6 +322,8 @@ export async function chatStream(
       else if (event === 'tool_call') onToolCall?.(data || {})
       else if (event === 'tool_result') onToolResult?.(data || {})
       else if (event === 'ui_action') onUiAction?.(data || {})
+      else if (event === 'ui_widget') onUiWidget?.(data || {})
+      else if (event === 'confirm_required') onConfirmRequired?.(data || {})
       else if (event === 'done') onDone?.(data || {})
       else if (event === 'error') onError?.(data?.message || 'AI 服务暂时不可用')
     })

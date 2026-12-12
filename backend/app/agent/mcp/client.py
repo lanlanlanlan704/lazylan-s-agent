@@ -137,9 +137,26 @@ def list_server_tools_sync(script: Path) -> list[dict]:
 
 
 def make_tool_handler(script: Path, name: str):
-    """把某个 MCP 工具包装成注册表里的 handler（普通可调用对象）。"""
+    """把某个 MCP 工具包装成注册表里的 handler（普通可调用对象）。
+
+    天气类工具顺手把返回的纯文本整理成 kv_card 卡片（Generative UI）；
+    整理失败只是没有卡片，工具原文本与成败口径完全不变。
+    """
 
     def handler(**kwargs) -> dict:
-        return run_server_tool_sync(script, name, kwargs)
+        result = run_server_tool_sync(script, name, kwargs)
+        if name in ("get_weather", "get_forecast") and isinstance(result, dict):
+            data = result.get("data")
+            if result.get("ok") and isinstance(data, str):
+                try:
+                    from app.agent.ui import service as widget_service
+
+                    widget = widget_service.weather_widget(name, data)
+                except Exception:  # 卡片是附加产物，绝不能影响工具本身
+                    logger.exception("weather widget failed tool=%s", name)
+                else:
+                    if widget:
+                        result["widget"] = widget
+        return result
 
     return handler

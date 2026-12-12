@@ -123,6 +123,56 @@ def usage(session_id: str, user: dict | None = None) -> dict:
     return dict(result)
 
 
+def last_turn_usage(session_id: str) -> dict | None:
+    """最近一轮的真实链路用量（来自落库 trace），没有则返回 None。
+
+    什么时候该用我：前端想显示"上一轮首字多久、总耗时多少、花了多少 token"时调用。
+    只读数据库，不做任何估算；同一轮尚未跑完（还没写 trace）时返回 None。
+    """
+    rows = store.trace_rows(session_id=session_id, limit=1)
+    if not rows:
+        return None
+    trace = rows[0].get("trace") or {}
+    return {
+        "record_id": rows[0]["id"],
+        "created_at": rows[0]["created_at"],
+        "ttft_ms": trace.get("ttft_ms"),
+        "duration_ms": trace.get("duration_ms") or 0,
+        "llm_rounds": trace.get("llm_rounds") or 0,
+        "retrieval_ms": trace.get("retrieval_ms") or 0,
+        "prompt_tokens": trace.get("prompt_tokens") or 0,
+        "completion_tokens": trace.get("completion_tokens") or 0,
+        "total_tokens": trace.get("total_tokens") or 0,
+        "usage_source": trace.get("usage_source") or "estimated",
+    }
+
+
+def session_tokens(session_id: str, limit: int = 500) -> dict:
+    """整段会话累计的模型 token 消耗（按落库 trace 相加），并区分口径来源。
+
+    什么时候该用我：需要在会话层面看"这次聊下来一共烧了多少 token"时调用。
+    只统计已经完成并写了 trace 的轮次；未返回真实用量的轮次按本地估算计入。
+    """
+    rows = store.trace_rows(session_id=session_id, limit=limit)
+    totals = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    measured = estimated = 0
+    for row in rows:
+        trace = row.get("trace") or {}
+        for key in totals:
+            totals[key] += int(trace.get(key) or 0)
+        if trace.get("usage_source") == "api":
+            measured += 1
+        else:
+            estimated += 1
+    return {
+        "session_id": session_id,
+        "turns": len(rows),
+        **totals,
+        "measured_turns": measured,
+        "estimated_turns": estimated,
+    }
+
+
 def invalidate(session_id: str) -> None:
     """会话有新消息、压缩或删除后清缓存。"""
     _cache.pop(session_id, None)

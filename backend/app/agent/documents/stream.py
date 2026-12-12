@@ -4,7 +4,7 @@
 import json
 from typing import AsyncIterator
 
-from app.agent.llm import ThinkTagSplitter, extract_reasoning_delta, split_think_text
+from app.agent.llm import ThinkTagSplitter, extract_reasoning_delta, normalize_usage, split_think_text
 
 
 def _empty_call(index: int) -> dict:
@@ -38,10 +38,13 @@ async def iter_stream_events(lines: AsyncIterator[str]) -> AsyncIterator[dict]:
     - 文本、思考内容与 tool_calls 用独立分支处理，同一块里可能同时出现
     - tool_calls 按 index 聚合，不按 id（首个分片的 id 可能为空）
     - arguments 在拼接完成前绝不解析
+    - 开启 include_usage 后，用量在 choices 为空的尾包里单独下发，
+      所以必须先读 chunk.get("usage") 再做 choices 判空，否则会丢掉真实用量
     """
     text_parts: list[str] = []
     thinking_parts: list[str] = []
     calls: dict[int, dict] = {}
+    usage: dict | None = None
     splitter = ThinkTagSplitter()
 
     async for raw in lines:
@@ -57,6 +60,13 @@ async def iter_stream_events(lines: AsyncIterator[str]) -> AsyncIterator[dict]:
             chunk = json.loads(data)
         except json.JSONDecodeError:
             continue
+        if not isinstance(chunk, dict):
+            continue
+
+        # 尾包 usage 先于 choices 判空读取：include_usage 的用量包 choices 恒为 []
+        parsed_usage = normalize_usage(chunk.get("usage"))
+        if parsed_usage is not None:
+            usage = parsed_usage
 
         choices = chunk.get("choices") or []
         if not choices:
@@ -105,14 +115,19 @@ async def iter_stream_events(lines: AsyncIterator[str]) -> AsyncIterator[dict]:
         "text": "".join(text_parts),
         "thinking": "".join(thinking_parts),
         "tool_calls": _finalize(calls),
+        "usage": usage,
     }
 
 
-def parse_completion_full(body: dict) -> tuple[str, str, list[dict]]:
-    """非流式响应 → (正文文本, 思考内容, tool_calls)。"""
+def parse_completion_full(body: dict) -> tuple[str, str, list[dict], dict | None]:
+    """非流式响应 → (正文文本, 思考内容, tool_calls, usage)。
+
+    usage 是厂商给出的真实用量，缺省或解析不出来时为 None（调用方退回估算）。
+    """
     choices = body.get("choices") or []
+    usage = normalize_usage(body.get("usage"))
     if not choices:
-        return "", "", []
+        return "", "", [], usage
 
     message = choices[0].get("message") or {}
     reasoning = extract_reasoning_delta(message)
@@ -133,10 +148,10 @@ def parse_completion_full(body: dict) -> tuple[str, str, list[dict]]:
                 },
             }
         )
-    return text, thinking, calls
+    return text, thinking, calls, usage
 
 
 def parse_completion(body: dict) -> tuple[str, list[dict]]:
     """非流式响应 → (文本, tool_calls)，保持兼容旧调用方。"""
-    text, _, calls = parse_completion_full(body)
+    text, _, calls, _ = parse_completion_full(body)
     return text, calls

@@ -32,12 +32,14 @@ def test_knowledge_entry_includes_version_header():
 
 
 def test_knowledge_entry_plain_for_builtin_docs():
-    """内置资料没有版本字段，退化成旧的「【标题】正文」。"""
+    """内置资料没有版本字段，不加版本头；正文仍被不可信边界包裹后原样保留。"""
     entry = chat_service._knowledge_entry(
         {"doc_id": "doc-001", "title": "小和山校区楼宇代码", "content": "C1 442。"}
     )
 
-    assert entry == "【小和山校区楼宇代码】C1 442。"
+    assert entry.startswith("【小和山校区楼宇代码】<<<UNTRUSTED_DATA")
+    assert entry.endswith("<<<END_UNTRUSTED_DATA>>>")
+    assert "C1 442。" in entry
     assert "版本:" not in entry
 
 

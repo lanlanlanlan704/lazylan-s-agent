@@ -61,6 +61,16 @@ def llm_fact_temperature() -> float:
     return max(0.0, min(2.0, value))
 
 
+def llm_stream_include_usage() -> bool:
+    """流式请求是否带 stream_options.include_usage，让厂商在尾包返回真实 token 用量。
+
+    默认开启；个别兼容接口不认这个字段时可设 LLM_STREAM_INCLUDE_USAGE=0 降级，
+    此时用量退回本地估算（trace.usage_source=estimated）。
+    """
+    value = os.getenv("LLM_STREAM_INCLUDE_USAGE", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
 def grounding_check_enabled() -> bool:
     """是否开启回答后验核查（检查具体数字/房间/电话是否在参考资料中出现），默认开启。"""
     value = os.getenv("GROUNDING_CHECK_ENABLED", "1").strip().lower()
@@ -264,6 +274,33 @@ def schedule_term() -> str:
     return os.getenv("SCHEDULE_TERM", "2026-2027-1").strip() or "2026-2027-1"
 
 
+# ---------------------------------------------------------------- HITL 人工审批
+
+
+def hitl_enabled() -> bool:
+    """高危写工具的人工审批开关，默认开启。
+
+    关闭后写工具直接执行，行为回到接入审批流之前；
+    直接调用工具函数的单元测试不在对话 Tool 链路中，不受此开关影响。
+    """
+    value = os.getenv("HITL_ENABLED", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def hitl_ttl_seconds() -> int:
+    """一条待审批记录的有效期（秒），超时后不能再被执行，默认 30 分钟。"""
+    return _positive_int("HITL_TTL_SECONDS", 1800, 86400)
+
+
+def injection_guard_enabled() -> bool:
+    """间接提示词注入检测与边界隔离开关，默认开启。
+
+    关闭时仅做边界包裹的降级由调用方决定；当前实现为总开关。
+    """
+    value = os.getenv("INJECTION_GUARD_ENABLED", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
 def _positive_int(name: str, default: int, maximum: int) -> int:
     try:
         value = int(os.getenv(name, str(default)))
@@ -300,6 +337,13 @@ def mcp_weather_enabled() -> bool:
 def ui_actions_enabled() -> bool:
     """界面动作开关，默认开启：关闭后不挂界面工具，前端发来的界面状态被忽略。"""
     value = os.getenv("UI_ACTIONS_ENABLED", "1").strip().lower()
+    return value not in {"0", "false", "no", "off"}
+
+
+def ui_widgets_enabled() -> bool:
+    """Generative UI 卡片开关，默认开启：关闭后不挂 render_widget，
+    业务工具也不再附带卡片，SSE 不产生 ui_widget 事件（其余行为不变）。"""
+    value = os.getenv("UI_WIDGETS_ENABLED", "1").strip().lower()
     return value not in {"0", "false", "no", "off"}
 
 

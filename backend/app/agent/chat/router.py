@@ -13,6 +13,7 @@ from app.agent.chat.routes.delete_user_memory import delete_user_memory
 from app.agent.chat.routes.list_sessions import list_sessions
 from app.agent.chat.routes.session_messages import session_messages
 from app.agent.chat.routes.stop import stop_chat
+from app.agent.chat.routes.trace_summary import trace_summary
 from app.agent.chat.routes.update_session import update_session
 from app.agent.chat.routes.user_memories import user_memories
 from app.agent.voice import service as voice_service
@@ -29,6 +30,7 @@ router.add_api_route("/sessions/{session_id}/messages", session_messages, method
 router.add_api_route("/sessions/{session_id}/context-usage", context_usage, methods=["GET"])
 router.add_api_route("/sessions/{session_id}", update_session, methods=["PATCH"])
 router.add_api_route("/sessions/{session_id}", delete_session, methods=["DELETE"])
+router.add_api_route("/trace/summary", trace_summary, methods=["GET"])
 
 # 语音输入：录音转文字，挂在同一个 /api/v1/agent 前缀下
 router.include_router(voice_router)
