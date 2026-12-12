@@ -101,6 +101,7 @@
       "enrolled": false, "conflict": false, "full": false, "tags": ["推荐"] }
   ],
   "total": 1,
+  "intent": "drop",
   "hint": "共 1 门，已选 0 门、0/30 学分",
   "footer": ""
 }
@@ -116,9 +117,12 @@
 | `courses[].remaining` | `int` | 0–100000，可选 |
 | `courses[].enrolled` / `conflict` / `full` | `bool` | 可选 |
 | `courses[].tags` | `string[]` | ≤3 条，每条 ≤10 字；**不接受空串**（空标签直接拒绝） |
+| `intent` | `string` | 可选，`enroll`（缺省）/ `drop`。决定每行按钮语义：`enroll` 为「选这门」、`drop` 为「退这门」；`drop` 时不再给已选课程打「已选」标签，也不按已选/冲突/满员置灰。缺省值不落字段 |
 | `total` | `int` | 必填，0–500（注意：与 `schedule_grid` 不同，这里没有缺省） |
 | `hint` | `string` | ≤160 字，可选 |
 | `footer` | `string` | ≤120 字，可选 |
+
+**意图来源**：`schedule_my_courses`（已选课程）产出的卡片固定 `intent="drop"`；`schedule_list_courses` 与 `render_widget` 缺省为 `enroll`。前端点按钮只预填指令（`帮我选「X」…` / `帮我退掉「X」…`），仍由用户按发送、再经审批执行。
 
 #### 2.2.3 `chart` 图表
 

@@ -157,14 +157,21 @@ def course_picker_widget(
     items: list[dict],
     *,
     title: str = "可选课程",
+    intent: str = "enroll",
     hint: str = "",
     footer: str = "",
     caption: str = "",
     limit: int = 20,
 ) -> dict | None:
-    """由课程清单生成 `course_picker` 选课推荐/候选列表（最多前 20 门，按原顺序）。"""
+    """由课程清单生成 `course_picker` 选课推荐/候选列表（最多前 20 门，按原顺序）。
+
+    `intent` 告诉前端这张清单是用来做什么的：`enroll`（缺省）每行按钮「选这门」，
+    `drop` 每行按钮「退这门」。传错值不会抛异常，卡片按缺省意图构建。
+    """
     if not isinstance(items, list) or not items:
         return None
+    if intent not in ("enroll", "drop"):
+        intent = "enroll"
     courses = []
     for item in items[:limit]:
         if not isinstance(item, dict):
@@ -185,7 +192,8 @@ def course_picker_widget(
             course["full"] = bool(item.get("full"))
         if item.get("conflicts_with_enrolled"):
             course["conflict"] = True
-        if item.get("enrolled"):
+        if item.get("enrolled") and intent == "enroll":
+            # 待选清单里「已选」是排除信号；退课清单里每门都已选，标签是噪音
             course["tags"] = ["已选"]
         elif item.get("conflicts_with_enrolled"):
             course["tags"] = ["时间冲突"]
@@ -200,6 +208,8 @@ def course_picker_widget(
     if len(items) > limit and not text_hint:
         text_hint = f"清单共 {len(items)} 门，卡片只展示前 {limit} 门"
     data = {"courses": courses, "total": len(items)}
+    if intent == "drop":
+        data["intent"] = "drop"
     if text_hint:
         data["hint"] = text_hint
     if footer:

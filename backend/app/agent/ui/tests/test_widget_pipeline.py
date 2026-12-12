@@ -172,6 +172,28 @@ def test_schedule_list_courses_adds_picker(as_student):
     assert widget["type"] == "course_picker"
     assert len(widget["data"]["courses"]) <= 20
     assert widget["data"]["total"] == result["total"]
+    assert "intent" not in widget["data"]  # 待选清单，按钮按「选这门」渲染
+
+
+def test_schedule_my_courses_adds_drop_picker(as_student):
+    """「我选了哪些课 / 我想退课」的清单是已选课程，卡片要按退课意图出按钮。"""
+    from app.agent.schedule import seed, store
+    from app.agent.schedule import tools  # noqa: F401
+
+    seed.seed()
+    store.upsert_student("2022000001", "张明", "计算机", credit_cap=25.0)
+    store.upsert_course("C-D1", "可退的课", "张老师", 2.0)
+    store.add_enrollment("2022000001", "C-D1")
+
+    result = registry.execute("schedule_my_courses", {})
+
+    assert result["ok"] is True
+    widget = result["widget"]
+    assert widget["type"] == "course_picker"
+    assert widget["title"] == "已选课程"
+    assert widget["data"]["intent"] == "drop"
+    # 每门课都已选，不再重复打「已选」标签
+    assert all(not course.get("tags") for course in widget["data"]["courses"])
 
 
 def test_schedule_tools_without_widget_keep_text(monkeypatch):

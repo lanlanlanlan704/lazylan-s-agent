@@ -425,7 +425,8 @@ def schedule_my_timetable() -> dict:
 def schedule_my_courses() -> dict:
     """列出当前登录学生已选的课程与学分合计。
 
-    学生问"我选了哪些课""我还差多少学分"时使用。
+    学生问"我选了哪些课""我还差多少学分""我想退掉哪门课"时使用。
+    卡片里的每门课都带「退这门」按钮，用户点一下就会预填一条退课指令。
     """
     try:
         result = service.my_courses(_current_student_id())
@@ -434,6 +435,7 @@ def schedule_my_courses() -> dict:
     widget = widget_service.course_picker_widget(
         result["items"],
         title="已选课程",
+        intent="drop",
         hint=f"共 {len(result['items'])} 门，{result['total_credits']}/{result['credit_cap']} 学分",
     )
     return widget_service.attach(result, widget)

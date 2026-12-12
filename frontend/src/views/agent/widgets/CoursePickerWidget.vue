@@ -1,10 +1,11 @@
 <script setup>
 // 选课候选列表卡片：后端 `course_picker` 的渲染。
-// 纯 Vue；点击课程只产出事件（透传给对话输入框预填选课指令），不直接发请求。
+// 纯 Vue；点击课程只产出事件（透传给对话输入框预填指令），不直接发请求。
 //
 // 数据（backend/app/agent/ui/models.py）：
 //   data.courses[{ course_id, name, teacher, credits?, slots[], remaining?,
 //                  enrolled?, conflict?, full?, tags[] }]
+//   data.intent?  enroll（缺省，待选清单，按钮「选这门」）| drop（已选清单，按钮「退这门」）
 //   data.total / data.hint / data.footer
 
 import { computed } from 'vue'
@@ -15,6 +16,11 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['pick'])
+
+// 动作意图：退课清单里每门课都是已选的，不能再用「已选/冲突/满员」把它们标成不可点
+const intent = computed(() => (props.widget?.data?.intent === 'drop' ? 'drop' : 'enroll'))
+const isDrop = computed(() => intent.value === 'drop')
+const actionLabel = computed(() => (isDrop.value ? '退这门' : '选这门'))
 
 const courses = computed(() => {
   const list = props.widget?.data?.courses
@@ -43,17 +49,26 @@ const total = computed(() => {
   return typeof value === 'number' && Number.isFinite(value) ? value : courses.value.length
 })
 
-// 能不能点：已选 / 冲突 / 满员的课不再建议选，但仍允许点开看详情（预填后由用户自己决定发不发）
+// 能不能点：待选清单里已选 / 冲突 / 满员的课不再建议选，但仍允许点开看详情
+// （预填后由用户自己决定发不发）；退课清单不适用这些限制。
 function blockedReason(course) {
+  if (isDrop.value) return ''
   if (course.enrolled) return '已选'
   if (course.conflict) return '时间冲突'
   if (course.full) return '已满'
   return ''
 }
 
+function buttonTitle(course) {
+  const blocked = blockedReason(course)
+  if (blocked) return `${blocked}，仍可填入指令自行确认`
+  return isDrop.value ? '填入退课指令' : '填入选课指令'
+}
+
 function pick(course) {
   emit('pick', {
     kind: 'course',
+    intent: intent.value,
     courseId: course.course_id,
     name: course.name,
     teacher: course.teacher
@@ -82,10 +97,11 @@ function remainingText(course) {
           <span class="course-id">{{ course.course_id }}</span>
           <button
             class="course-pick"
-            :title="blockedReason(course) ? `${blockedReason(course)}，仍可填入指令自行确认` : '填入选课指令'"
+            :class="{ drop: isDrop }"
+            :title="buttonTitle(course)"
             @click="pick(course)"
           >
-            选这门
+            {{ actionLabel }}
           </button>
         </div>
 
@@ -192,6 +208,17 @@ function remainingText(course) {
   color: #fff;
   border-color: #2563eb;
   background: rgba(37, 99, 235, 0.35);
+}
+/* 退课清单：按钮用暖色，和「选这门」区分开 */
+.course-pick.drop {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.course-pick.drop:hover {
+  color: #fff;
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.45);
 }
 
 .course-meta {

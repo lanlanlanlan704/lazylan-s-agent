@@ -29,7 +29,9 @@ def render_widget(widget_type: str, title: str, data: dict, caption: str = "") -
       - course_picker：选课候选列表，data={"courses":[{"course_id":"C-001",
         "name":"课程名","teacher":"张老师","credits":3,"slots":["周一 第1-2节 A1-205"],
         "remaining":20,"enrolled":false,"conflict":false,"full":false,
-        "tags":["推荐"]}], "hint":"可选说明"}
+        "tags":["推荐"]}], "intent":"enroll|drop","hint":"可选说明"}；
+        intent 缺省 enroll（每行按钮「选这门」），列已选课程、方便退课时传 "drop"
+        （每行按钮「退这门」）
       - chart：图表，data={"chart_type":"bar|line|pie","labels":["2023","2024"],
         "series":[{"name":"最低分","values":[560,561]}],"unit":"分"}；
         pie 只能有 1 组 series，values 个数必须与 labels 一致

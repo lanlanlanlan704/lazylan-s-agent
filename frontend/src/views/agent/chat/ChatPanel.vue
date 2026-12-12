@@ -215,6 +215,8 @@ async function settleToBottom() {
 onMounted(() => {
   stickToBottom.value = true
   settleToBottom()
+  // 挂载时可能已带着草稿（重新编辑、模板预填），先按内容撑开
+  autosizeInput(inputRef.value)
 })
 
 async function loadOlderWithScrollRestore() {
@@ -305,13 +307,46 @@ watch(
 
 function handleInput(event) {
   emit('update:modelValue', event.target.value)
+  autosizeInput(event.target)
 }
+
+// 输入框随内容增高（多行），超出上限后在框内滚动。
+// 先归零再读 scrollHeight，否则删除内容时高度不会回落。
+const INPUT_MAX_HEIGHT = 140
+
+function autosizeInput(el) {
+  if (!el || el.tagName !== 'TEXTAREA') return
+  el.style.height = 'auto'
+  const next = Math.min(el.scrollHeight, INPUT_MAX_HEIGHT)
+  el.style.height = next + 'px'
+  el.style.overflowY = el.scrollHeight > INPUT_MAX_HEIGHT ? 'auto' : 'hidden'
+}
+
+function resetInputHeight() {
+  const el = inputRef.value
+  if (el && el.tagName === 'TEXTAREA') {
+    el.style.height = 'auto'
+    el.style.overflowY = 'hidden'
+  }
+}
+
+// 程序写入的内容（编辑历史消息、点卡片预填指令）不经过 @input，需要手动同步高度
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (!value) { resetInputHeight(); return }
+    nextTick(() => autosizeInput(inputRef.value))
+  }
+)
 
 // 中文输入法组合期间按回车不发送；生成中按回车 = 先停当前轮再发新问题
 // 中文输入法组合期间按回车不发送。
 // 回答进行中按回车 = 把问题排进队列（一条一条执行），不再"先停再发"。
+// Enter 发送；Shift+Enter 交给 textarea 自己换行。
 function handleEnter(e) {
   if (e.isComposing) return
+  if (e.shiftKey) return
+  e.preventDefault()
   if (!(props.modelValue || '').trim() && !props.images.length) return
   emit('send')
 }
@@ -633,15 +668,15 @@ function handleEnter(e) {
       </div>
 
       <div class="input-wrap" :class="{ recording: voiceRecording }">
-        <input
+        <textarea
           ref="inputRef"
           :value="modelValue"
-          type="text"
-          :placeholder="draftMode ? '说说要做什么文档…' : currentFile ? '说说要改什么…' : running ? '回答中，发送会排队…' : '输入你的问题…'"
+          rows="1"
+          placeholder="输入你的问题…"
           @input="handleInput"
           @keydown.enter="handleEnter"
           @paste="handlePaste"
-        />
+        ></textarea>
         <span v-if="voiceRecording" class="recording-badge">{{ voiceSeconds }}s</span>
         <button
           v-if="voiceSupported"
@@ -1057,13 +1092,16 @@ function handleEnter(e) {
   padding: 12px 14px;
   border-top: 1px solid rgba(100, 116, 139, 0.3);
 }
-.input-row { display: flex; gap: 8px; }
+.input-row { display: flex; gap: 8px; align-items: flex-end; }
+/* 上下文用量圆圈比输入框矮，底对齐会显得偏低，往上提几像素 */
+.input-row :deep(.usage-dot) { margin-bottom: 5px; }
 .file-hidden { display: none; }
 
 /* 上传：一个「＋」按钮 + 弹出菜单（文档 / 图片） */
 .upload-wrap { position: relative; display: flex; }
 .upload {
   width: 38px;
+  height: 40px;
   font-size: 16px;
   color: #cbd5e1;
   background: rgba(30, 41, 59, 0.8);
@@ -1108,25 +1146,25 @@ function handleEnter(e) {
 .upload-item:hover { color: #fff; background: rgba(37, 99, 235, 0.25); }
 .upload-item svg { flex-shrink: 0; }
 
-/* 语音输入：麦克风收进输入框右侧，不额外占一格 */
+/* 语音输入：麦克风收进输入框右侧，不额外占一格。
+   这里刻意不用 flex：flex 的 stretch 会把空输入框拉高，自动撑高就失效了 */
 .input-wrap {
   position: relative;
-  display: flex;
   flex: 1;
   min-width: 0;
 }
-.drawer-input .input-wrap input {
+.drawer-input .input-wrap textarea {
+  display: block;
   width: 100%;
   padding-right: 42px;
 }
-.drawer-input .input-wrap.recording input {
+.drawer-input .input-wrap.recording textarea {
   padding-right: 76px;
 }
 .mic {
   position: absolute;
-  top: 50%;
+  bottom: 6px;
   right: 6px;
-  transform: translateY(-50%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1179,9 +1217,8 @@ function handleEnter(e) {
 }
 .recording-badge {
   position: absolute;
-  top: 50%;
+  bottom: 16px;
   right: 38px;
-  transform: translateY(-50%);
   font-size: 11px;
   color: #fca5a5;
   font-variant-numeric: tabular-nums;
@@ -1250,18 +1287,24 @@ function handleEnter(e) {
 .hitl-list { display: flex; flex-direction: column; gap: 6px; }
 /* 可视化卡片：课表/图表较高，卡片之间留大一点的间距 */
 .widget-list { display: flex; flex-direction: column; gap: 8px; }
-.drawer-input input {
+.drawer-input textarea {
   flex: 1;
-  padding: 10px 12px;
+  min-height: 40px;
+  max-height: 140px;
+  padding: 9px 12px;
+  font-family: inherit;
   font-size: 14px;
+  line-height: 20px;
   color: #e2e8f0;
   background: rgba(30, 41, 59, 0.7);
   border: 1px solid rgba(100, 116, 139, 0.4);
   border-radius: 8px;
   outline: none;
+  resize: none;
+  overflow-y: hidden;
 }
-.drawer-input input:focus { border-color: #2563eb; }
-.drawer-input input::placeholder { color: #475569; }
+.drawer-input textarea:focus { border-color: #2563eb; }
+.drawer-input textarea::placeholder { color: #475569; }
 .send {
   padding: 10px 16px;
   font-size: 14px; color: #fff;

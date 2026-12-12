@@ -57,6 +57,10 @@ _TAG_RE = re.compile(r"<\s*/?\s*[a-zA-Z!][^>]*>")
 
 CHART_TYPES = ("bar", "line", "pie")
 
+# course_picker 的动作意图：enroll = 待选清单（按钮「选这门」），
+# drop = 已选清单（按钮「退这门」）。缺省按 enroll 处理。
+COURSE_PICKER_INTENTS = ("enroll", "drop")
+
 
 class WidgetError(ValueError):
     """Widget 不合规：参数被拒绝，错误信息回灌给模型让它自己修正。"""
@@ -202,7 +206,7 @@ def _validate_schedule_grid(data: dict) -> dict:
 
 
 def _validate_course_picker(data: dict) -> dict:
-    _check_keys(data, {"courses", "total", "hint", "footer"}, "course_picker.data")
+    _check_keys(data, {"courses", "total", "hint", "footer", "intent"}, "course_picker.data")
 
     courses_raw = _as_list(data.get("courses"), "course_picker.courses", 20, required=True)
     courses = []
@@ -255,6 +259,14 @@ def _validate_course_picker(data: dict) -> dict:
         "courses": courses,
         "total": _as_int(data.get("total"), "course_picker.total", 0, 500),
     }
+    intent = data.get("intent")
+    if intent is not None:
+        if intent not in COURSE_PICKER_INTENTS:
+            raise WidgetError(
+                f"course_picker.intent 只支持 {'、'.join(COURSE_PICKER_INTENTS)}，收到 {intent}"
+            )
+        if intent != "enroll":  # enroll 是缺省行为，不必落字段
+            cleaned["intent"] = intent
     hint = _clean_text(data.get("hint"), "course_picker.hint", 160)
     if hint:
         cleaned["hint"] = hint

@@ -435,6 +435,39 @@ def test_course_picker_skips_items_without_id_or_name():
     assert service.course_picker_widget([{"name": "x"}]) is None
 
 
+def test_course_picker_intent_drop():
+    """退课清单：data.intent=drop 会落字段；已选课不再打「已选」标签（整张表都是已选）。"""
+    items = [
+        {"course_id": "C-1", "name": "已选课", "enrolled": True},
+        {"course_id": "C-2", "name": "另一门", "enrolled": True},
+    ]
+    widget = service.course_picker_widget(items, title="已选课程", intent="drop")
+
+    assert widget["data"]["intent"] == "drop"
+    assert [course.get("tags") for course in widget["data"]["courses"]] == [[], []]
+    # 重新校验一遍白名单也放行
+    assert models.validate_widget(widget)["data"]["intent"] == "drop"
+
+
+def test_course_picker_intent_default_enroll_not_stored():
+    """缺省 / enroll 是同一件事：不落 intent 字段，已选课仍标「已选」。"""
+    items = [{"course_id": "C-1", "name": "已选课", "enrolled": True}]
+    for intent in ("enroll", None, "bogus"):
+        kwargs = {"intent": intent} if intent is not None else {}
+        widget = service.course_picker_widget(items, **kwargs)
+        assert "intent" not in widget["data"]
+        assert widget["data"]["courses"][0]["tags"] == ["已选"]
+
+
+def test_course_picker_intent_rejects_unknown_value():
+    with pytest.raises(WidgetError):
+        models.build_widget(
+            "course_picker",
+            "已选课程",
+            {"courses": [{"course_id": "C-1", "name": "课"}], "total": 1, "intent": "delete"},
+        )
+
+
 def test_admission_widget_line_for_multi_year():
     result = {
         "province": "浙江",
