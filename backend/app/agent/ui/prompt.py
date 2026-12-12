@@ -46,3 +46,23 @@ def with_ui_tools(messages: list[dict], ctx: UiContext, role: str, action_names:
     else:
         out.insert(0, {"role": "system", "content": hint})
     return out
+
+
+WIDGET_RULES = (
+    "你可以把结构化数据渲染成对话里的可视化卡片（render_widget）。\n"
+    "1. 只渲染你手上已有真实数据的课表、选课候选、图表、关键指标；"
+    "数据来自调用过的工具或用户明确提供的内容，没有数据就不要渲染。\n"
+    "2. 业务工具（课表、录取、天气）已经自带卡片时，不要再重复渲染同一份内容。\n"
+    "3. 卡片只是补充，结论与注意事项仍要写成文字，不要让卡片代替回答。\n"
+    "4. 卡片里只填结构化字段，不要塞 HTML/SVG/链接；会被后端拒绝。"
+)
+
+
+def with_widget_tools(messages: list[dict]) -> list[dict]:
+    """复制一份消息并把 Generative UI 渲染规范并入系统消息；不改动原列表。"""
+    out = [dict(item) for item in messages]
+    if out and out[0].get("role") == "system":
+        out[0] = {**out[0], "content": f"{out[0].get('content') or ''}\n\n{WIDGET_RULES}"}
+    else:
+        out.insert(0, {"role": "system", "content": WIDGET_RULES})
+    return out

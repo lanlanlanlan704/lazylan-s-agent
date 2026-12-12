@@ -252,6 +252,15 @@ function handleEditMessage(_text, recordId) {
   editTargetId.value = recordId ?? null
 }
 
+// 卡片里点了「选这门」：指令已由 ChatPanel 填进输入框，这里只把互斥模式退掉。
+// 否则这条选课指令会被当成"修改选中的文档"或"生成文档需求"发出去。
+// 不自动发送：选课是写操作（后端还有审批），发不发由用户按发送键决定。
+function handleWidgetPick() {
+  exitDraftMode()
+  clearSelection()
+  editTargetId.value = null
+}
+
 // 新建文档模式走生成，选中了文档走修改，否则走普通问答
 async function handleSend() {
   // 生成中、改文档中、图片上传中不接新消息；回答进行中则入队，一条一条来
@@ -617,6 +626,7 @@ async function selectSession(session) {
             @remove-queued="removeQueued"
             @edit-message="handleEditMessage"
             @resend="resend"
+            @pick-widget="handleWidgetPick"
             @upload="handleUpload"
             @add-images="handleAddImages"
             @remove-image="removeImage"

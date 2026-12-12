@@ -2,6 +2,7 @@
 
 from app.agent.admission import service
 from app.agent.documents.registry import ToolError, tool
+from app.agent.ui import service as widget_service
 
 # 聊天里命中录取分数意图时只暴露这个工具
 ADMISSION_TOOL_NAMES = ["admission_scores"]
@@ -31,9 +32,11 @@ def admission_scores(province: str = "", year: int = 0, major: str = "") -> dict
     用户没说地区时先问清楚是哪个省份，不要猜。
     """
     try:
-        return service.query(province, year, major)
+        result = service.query(province, year, major)
     except ValueError as exc:
         raise ToolError(str(exc))
+    # 顺带产出录取分数卡片（多年份折线图 / 单年份或分专业键值卡片）
+    return widget_service.attach(result, widget_service.admission_widget(result))
 
 
 def with_admission_tools(messages: list[dict]) -> list[dict]:

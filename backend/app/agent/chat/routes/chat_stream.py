@@ -27,6 +27,8 @@ from app.agent.ui import UI_TOOL_NAMES  # noqa: F401  导入即注册界面工�
 from app.agent.ui import mount_tool_names as mount_ui_tools
 from app.agent.ui import parse_context as parse_ui_context
 from app.agent.ui import set_context as set_ui_context
+from app.agent.ui.prompt import with_widget_tools
+from app.agent.ui.widget_tools import RENDER_WIDGET_TOOL  # noqa: F401  导入即注册 render_widget
 from app.agent.vision import service as vision_service
 
 logger = logging.getLogger(__name__)
@@ -105,6 +107,14 @@ async def chat_stream(req: ChatRequest, user: dict = Depends(current_user)):
             use_weather_tools = False
     if ui_tool_names:
         tool_names.extend(ui_tool_names)
+
+    # Generative UI：只在本来就进工具循环的轮次里附带 render_widget。
+    # 不要为了它单独把普通闲聊拖进工具循环（多一轮模型调用、回答变慢）。
+    use_widget_tools = (
+        bool(tool_names) and not image_file_ids and config.ui_widgets_enabled()
+    )
+    if use_widget_tools:
+        tool_names.append(RENDER_WIDGET_TOOL)
 
     # 图片先校验归属并转成 data URL；未配置视觉模型时在这里就返回 4001
     images = vision_service.load_for_turn(user, image_file_ids)

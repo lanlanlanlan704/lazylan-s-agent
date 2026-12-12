@@ -19,6 +19,8 @@ from app.agent.documents.router import (
     register_error_handlers as register_agent_files_errors,
 )
 from app.agent.documents.router import router as agent_files_router
+from app.agent.hitl.router import register_error_handlers as register_agent_hitl_errors
+from app.agent.hitl.router import router as agent_hitl_router
 from app.agent.knowledge.router import (
     register_error_handlers as register_knowledge_errors,
 )
@@ -68,6 +70,7 @@ app.include_router(agent_admission_router)
 app.include_router(agent_schedule_router)
 app.include_router(agent_knowledge_router)
 app.include_router(agent_vision_router)
+app.include_router(agent_hitl_router)
 
 # 各模块的业务异常 → 统一响应壳（能力层只管抛码，翻译在这里各注册一次）
 register_agent_chat_errors(app)
@@ -75,6 +78,7 @@ register_agent_files_errors(app)
 register_auth_errors(app)
 register_knowledge_errors(app)
 register_vision_errors(app)
+register_agent_hitl_errors(app)
 
 
 @app.exception_handler(RequestValidationError)

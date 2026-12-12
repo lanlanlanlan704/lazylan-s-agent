@@ -45,6 +45,9 @@ class AgentChatRecord(Base):
     tools_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     sources_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     grounding_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    trace_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 本轮产出的 Generative UI 卡片（[{widget_id, type, title, data}]），前端刷新历史时还原
+    widgets_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[float] = mapped_column(Float, nullable=False)
 
     def __repr__(self) -> str:

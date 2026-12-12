@@ -49,6 +49,10 @@ def _payload(
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+    # 流式时请求厂商回传真实用量（尾包 choices=[] 只带 usage）；
+    # 个别兼容接口不认这个字段，可用 LLM_STREAM_INCLUDE_USAGE=0 降级
+    if stream and config.llm_stream_include_usage():
+        payload["stream_options"] = {"include_usage": True}
     return payload
 
 
@@ -88,6 +92,7 @@ async def _stream_round(
                             "text": event["text"],
                             "thinking": event.get("thinking", ""),
                             "tool_calls": event["tool_calls"],
+                            "usage": event.get("usage"),
                         },
                     }
 
@@ -106,12 +111,15 @@ async def _blocking_round(
         resp.raise_for_status()
         body = resp.json()
 
-    text, thinking, calls = parse_completion_full(body)
+    text, thinking, calls, usage = parse_completion_full(body)
     if thinking:
         yield {"event": "thinking", "data": {"text": thinking}}
     if text:
         yield {"event": "token", "data": {"text": text}}
-    yield {"event": "__end", "data": {"text": text, "thinking": thinking, "tool_calls": calls}}
+    yield {
+        "event": "__end",
+        "data": {"text": text, "thinking": thinking, "tool_calls": calls, "usage": usage},
+    }
 
 
 async def _round(
@@ -154,10 +162,20 @@ async def run_turn(
 
     before_round 是每轮模型调用前的可选回调：收到当前 messages，返回处理后的
     messages（如裁剪超长工具输出、压缩上下文）。它抛异常时按模型调用失败处理。
+
+    结束时额外产出一个 usage 事件：多轮调用的真实 token 用量累加，
+    llm_rounds 为实际调用模型的次数；厂商没返回用量时 source=estimated，
+    由上层（chat/trace.py）用本地估算补齐。
     """
     # 如果没有传来工具列表就默认使用全部tool
     used_tools = tools if tools is not None else registry.openai_tools()
+    # 本轮卡片收集队列（Generative UI）：每次进循环都清空，避免串到上一轮
+    from app.agent.ui import service as widget_service
+
+    widget_service.begin_turn()
     step = 0
+    usage_totals = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    usage_source = "estimated"
 
     while True:
         if cancel and cancel():
@@ -176,6 +194,11 @@ async def run_turn(
                 if event["event"] == "__end":
                     text = event["data"]["text"]   # 大模型在这一轮思考中，最终说出来的“话”。如果大模型决定调用工具，它通常会先说一句话，再调用工具
                     calls = event["data"]["tool_calls"]  # 这是大模型这一轮决定要调用的工具清单
+                    round_usage = event["data"].get("usage")
+                    if round_usage:
+                        for key in usage_totals:
+                            usage_totals[key] += int(round_usage.get(key) or 0)
+                        usage_source = "api"
                 else:
                     yield event
         except Exception:
@@ -185,6 +208,14 @@ async def run_turn(
 
         # done 的情况（不需要调用工具才能被称之为done）
         if not calls:
+            yield {
+                "event": "usage",
+                "data": {
+                    **usage_totals,
+                    "llm_rounds": step,
+                    "source": usage_source,
+                },
+            }
             yield {"event": "done", "data": {"text": text, "steps": step}}
             return
 
@@ -212,6 +243,25 @@ async def run_turn(
                     "data": {"id": call["id"], **action},
                 }
 
+            # Generative UI：工具产出的结构化卡片同样从结果里剥出来，
+            # 校验通过后推 ui_widget 事件（前端用纯 Vue+SVG 渲染），并登记为本轮卡片。
+            # 不合规的卡片不推、不落库，也不影响工具本身的返回文本。
+            widget = result.pop("widget", None) if isinstance(result, dict) else None
+            if isinstance(widget, dict):
+                from app.agent.ui import models as widget_models
+
+                try:
+                    clean_widget = widget_models.validate_widget(widget)
+                except widget_models.WidgetError:
+                    logger.warning("dropped invalid widget from tool=%s", name, exc_info=True)
+                else:
+                    # 同一轮重复产出相同内容（如重复查一次课表）只推第一张，避免刷屏
+                    if widget_service.collect(clean_widget):
+                        yield {
+                            "event": "ui_widget",
+                            "data": {**clean_widget, "tool_call_id": call["id"]},
+                        }
+
             # 工具失败也照样回灌，让模型看到错误自己调整
             messages.append(
                 {
@@ -232,6 +282,16 @@ async def run_turn(
                     "summary": result.get("summary") or result.get("error") or "",
                 },
             }
+
+            # HITL：写工具已完成前置校验但尚未执行，推审批卡片让用户确认。
+            # 卡片事件放在 tool_result 之后，前端思考面板与审批卡片各自更新。
+            # 队列取出后即为已发送，流式层 drain 时不会再重复补发。
+            from app.agent.hitl import service as hitl
+
+            card = hitl.take_suspended_card(result)
+            if card is not None:
+                card["tool_call_id"] = call["id"]
+                yield {"event": "confirm_required", "data": card}
 
 
 def registry_dumps(result: dict) -> str:
