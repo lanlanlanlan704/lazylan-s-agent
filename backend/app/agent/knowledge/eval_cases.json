@@ -344,7 +344,7 @@
       "role": "student",
       "expect_docs": ["file-295d3926"],
       "tags": ["hard", "semantic", "file"],
-      "note": "课程表里的水下机器人系统设计"
+      "note": "课程表 chunk 21 含「水下机器人系统设计」"
     },
     {
       "id": "file-course-robot-general",
