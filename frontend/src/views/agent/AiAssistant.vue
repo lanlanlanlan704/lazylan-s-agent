@@ -132,6 +132,7 @@ const {
   sending,
   streamError,
   loadingOlder,
+  hasMore,
   contextUsage,
   queue,
   busy: chatBusy,
@@ -606,6 +607,7 @@ async function selectSession(session) {
             :stream-error="streamError"
             :sending="sending"
             :loading-older="loadingOlder"
+            :has-more="hasMore"
             :session-key="currentSessionId"
             :load-older="loadOlder"
             :current-file="currentFile"

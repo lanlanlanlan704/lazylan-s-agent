@@ -251,6 +251,9 @@ export function useChat() {
     // 本轮的 Generative UI 卡片：ui_widget 逐张推送，done.widgets 兜底补齐；
     // 按 widget_id（缺省时按内容签名）去重，中断/出错落记录时同样带上
     let widgets = []
+    // 本轮开始时间（unix 秒）：后端 done 事件带回落库时间；中途失败/停止时用它兜底，
+    // 目录里的 HH:mm 才不会缺一截
+    const startedAt = Date.now() / 1000
     streaming.value = {
       question: displayText,
       text: '',
@@ -263,7 +266,9 @@ export function useChat() {
       widgets,
       // 链路 trace 在 done 时才有，流式期间为 null（思考面板不显示耗时摘要）
       trace: null,
-      stopped: false
+      stopped: false,
+      // 本轮目录时间戳：流式期间就显示，done 后改为后端落库时间
+      created_at: startedAt
     }
     controller = new AbortController()
     sendingPromise = new Promise((resolve) => {
@@ -382,7 +387,9 @@ export function useChat() {
             // 本轮可视化卡片：刷新后由历史消息 widgets 原样恢复
             widgets: finalWidgets,
             // 本轮挂起的审批卡片：done 之后的确认不会丢失，刷新后由历史消息原样恢复
-            pending_actions: pendingActions
+            pending_actions: pendingActions,
+            // 目录时间戳取后端落库时间，取不到时用本轮开始时间兜底
+            created_at: data.created_at ?? startedAt
           })
           streaming.value = null
           // 回答结束、后端已落库：刷新上下文用量
@@ -406,7 +413,8 @@ export function useChat() {
               attachments: fallbackAttachments,
               uiActions,
               widgets: [...widgets],
-              pending_actions: [...pendingActions]
+              pending_actions: [...pendingActions],
+              created_at: startedAt
             })
           }
           streaming.value = null
@@ -428,7 +436,8 @@ export function useChat() {
             attachments: fallbackAttachments,
             uiActions,
             widgets: [...widgets],
-            pending_actions: [...pendingActions]
+            pending_actions: [...pendingActions],
+            created_at: startedAt
           })
         }
         streaming.value = null
@@ -447,7 +456,8 @@ export function useChat() {
           uiActions,
           // 卡片已落库：即使本轮被中断，挂起的审批仍可在界面上继续处理
           widgets: [...widgets],
-          pending_actions: [...pendingActions]
+          pending_actions: [...pendingActions],
+          created_at: startedAt
         })
         streaming.value = null
       }

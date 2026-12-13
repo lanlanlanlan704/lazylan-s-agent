@@ -373,12 +373,14 @@ async def stream_turn(
             trace = tracer.finish()
             turn["trace"] = trace
 
-            service.save_answer(turn, answer)
+            saved = service.save_answer(turn, answer)
             yield sse(
                 "done",
                 {
                     "id": turn["record_id"],
                     "session_id": turn["session_id"],
+                    # 落库时间（unix 秒）：前端目录据此显示 HH:mm，无需为重拉历史
+                    "created_at": (saved or {}).get("created_at"),
                     "sources": resolved_sources,
                     "thinking": thinking_text,
                     "tools": tools_state,

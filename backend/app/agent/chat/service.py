@@ -645,8 +645,11 @@ async def stream_answer(turn: dict):
         yield _fallback_answer(turn["docs"])
 
 
-def save_answer(turn: dict, answer: str) -> None:
-    """把模型回答及思考/工具/依据/后验核查结果/链路 trace/卡片补写进本轮记录，并重索引该条消息。"""
+def save_answer(turn: dict, answer: str) -> dict | None:
+    """把模型回答及思考/工具/依据/后验核查结果/链路 trace/卡片补写进本轮记录，并重索引该条消息。
+
+    返回落库后的这条记录（含 created_at），流式接口据此把时间戳带回前端。
+    """
     store.set_output(
         turn["record_id"],
         answer,
@@ -667,6 +670,7 @@ def save_answer(turn: dict, answer: str) -> None:
             answer,
             replace=True,
         )
+    return record
 
 
 def delete_session(user_id: str, session_id: str) -> None:

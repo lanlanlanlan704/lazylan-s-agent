@@ -23,6 +23,8 @@ const props = defineProps({
   streamError: { type: String, default: '' },
   sending: { type: Boolean, default: false },
   loadingOlder: { type: Boolean, default: false },
+  // 是否还有更早的记录：目录顶部据此显示「加载更早」按钮
+  hasMore: { type: Boolean, default: false },
   modelValue: { type: String, default: '' },
   sessionKey: { type: String, default: '' },
   loadOlder: { type: Function, default: null },
@@ -153,13 +155,22 @@ const { copiedKey, copy: copyMessage } = useMessageActions()
 
 // 右侧刻度轨的数据：一轮 = 一个用户问题 + 回答；流式中的那一轮也算一项。
 // 标题优先取记录上的 summary/title，没有就从用户原话清洗后截断（不改后端也能用）。
+// createdAt 用于目录的日期分组与 HH:mm 显示：历史记录用后端落库时间，
+// 流式中的那一轮用本地开始时间。
 const railItems = computed(() => {
   const list = props.records.map((record, index) => ({
     index,
-    title: railTitle(record)
+    key: record.id != null ? `r-${record.id}` : `p-${index}`,
+    title: railTitle(record),
+    createdAt: record.created_at || null
   }))
   if (props.streaming) {
-    list.push({ index: props.records.length, title: railTitle({ user_message: props.streaming.question }) })
+    list.push({
+      index: props.records.length,
+      key: 'live',
+      title: railTitle({ user_message: props.streaming.question }),
+      createdAt: props.streaming.created_at || null
+    })
   }
   return list
 })
@@ -577,7 +588,15 @@ function handleEnter(e) {
   </div>
 
     <!-- 右侧刻度轨：默认只剩细刻度，悬停展开目录卡片，点击平滑跳到该轮 -->
-    <TurnRail v-if="railItems.length >= 2" :items="railItems" :scroll-root="bodyRef" />
+    <TurnRail
+      v-if="railItems.length >= 2"
+      :items="railItems"
+      :scroll-root="bodyRef"
+      :session-key="sessionKey"
+      :has-more="hasMore"
+      :loading-older="loadingOlder"
+      :load-older="loadOlderWithScrollRestore"
+    />
     </div>
 
   <div class="drawer-input">
