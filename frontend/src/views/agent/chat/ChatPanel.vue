@@ -11,9 +11,9 @@ import ToolCallCard from '../files/ToolCallCard.vue'
 import NavCard from '../ui/NavCard.vue'
 import HitlApprovalCard from '../hitl/HitlApprovalCard.vue'
 import WidgetRenderer from '../widgets/WidgetRenderer.vue'
+import TurnRail from './TurnRail.vue'
 import { buildPickInstruction } from '../widgets/useWidgetPick'
 import { useMessageActions } from './useMessageActions'
-import { useTurnNav } from './useTurnNav'
 import { useVoiceInput } from './useVoiceInput'
 import { renderMarkdown } from '../js/markdown'
 
@@ -151,9 +151,31 @@ let restoringScroll = false
 // 复制：「已复制」的短暂提示，key 区分是哪条消息在提示
 const { copiedKey, copy: copyMessage } = useMessageActions()
 
-// 轮数导航：一轮 = 一个用户问题 + 回答；流式中的那一轮也算一个点
-const totalTurns = computed(() => props.records.length + (props.streaming ? 1 : 0))
-const { turns, activeTurn, updateActive, jumpTo } = useTurnNav(bodyRef, totalTurns)
+// 右侧刻度轨的数据：一轮 = 一个用户问题 + 回答；流式中的那一轮也算一项。
+// 标题优先取记录上的 summary/title，没有就从用户原话清洗后截断（不改后端也能用）。
+const railItems = computed(() => {
+  const list = props.records.map((record, index) => ({
+    index,
+    title: railTitle(record)
+  }))
+  if (props.streaming) {
+    list.push({ index: props.records.length, title: railTitle({ user_message: props.streaming.question }) })
+  }
+  return list
+})
+
+// 去掉 Markdown 标记、代码块、链接与多余空白，截取前 14 个字
+const MD_NOISE = /```[\s\S]*?```|`[^`]*`|!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)|[*_~#>|]/g
+
+function railTitle(record) {
+  const raw = record?.summary || record?.title || record?.user_message || ''
+  const text = String(raw)
+    .replace(MD_NOISE, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return '（无内容）'
+  return text.length > 14 ? `${text.slice(0, 14)}…` : text
+}
 
 // 把用户原话取回输入框；由外壳决定是否聚焦与清掉旧草稿。
 // 带上记录 ID：下次发送时原地替换这一轮（改完再发 = 从这一轮重新开始）
@@ -162,11 +184,6 @@ function editMessage(record) {
   emit('update:modelValue', record.user_message)
   emit('edit-message', record.user_message, record.id)
   focusInput()
-}
-
-function turnSummary(record) {
-  const text = (record?.user_message || '').replace(/\s+/g, ' ').trim()
-  return text.length > 18 ? `${text.slice(0, 18)}…` : text
 }
 
 // 对话气泡里的可视化卡片（Generative UI）：卡片本身也可能承载信息，
@@ -237,14 +254,10 @@ async function loadOlderWithScrollRestore() {
 
 function handleScroll() {
   stickToBottom.value = isNearBottom()
-  updateActive()
   if (bodyRef.value && bodyRef.value.scrollTop < 40) {
     loadOlderWithScrollRestore()
   }
 }
-
-// 轮数变化（新记录、流式开始结束）后重算当前轮
-watch(totalTurns, () => nextTick(updateActive))
 
 // 输入框引用：重新编辑后聚焦，方便直接改
 const inputRef = ref(null)
@@ -354,6 +367,8 @@ function handleEnter(e) {
 
 <template>
   <div class="chat-panel">
+    <!-- 正文与刻度轨共用一个定位容器：刻度轨只覆盖对话区，不会压到输入框 -->
+    <div class="body-wrap">
     <div class="drawer-body" ref="bodyRef" @scroll="handleScroll" @dragover.prevent @drop.prevent="handleDrop">
     <div v-if="loadingOlder" class="loading-older">加载更早的记录…</div>
 
@@ -561,17 +576,9 @@ function handleEnter(e) {
     </div>
   </div>
 
-  <!-- 轮数导航：≥2 轮才出现，hover 显示问题开头，点击跳到该轮 -->
-  <div v-if="turns.length >= 2" class="turn-nav" aria-label="第几轮对话">
-    <button
-      v-for="i in turns"
-      :key="i"
-      class="turn-dot"
-      :class="{ active: i === activeTurn }"
-      :title="`第 ${i + 1} 轮：${turnSummary(records[i])}`"
-      @click="jumpTo(i)"
-    ></button>
-  </div>
+    <!-- 右侧刻度轨：默认只剩细刻度，悬停展开目录卡片，点击平滑跳到该轮 -->
+    <TurnRail v-if="railItems.length >= 2" :items="railItems" :scroll-root="bodyRef" />
+    </div>
 
   <div class="drawer-input">
     <!-- 排队中、尚未执行的消息：可立即发送（中断当前轮、丢弃它前面的）或移除 -->
@@ -735,6 +742,7 @@ function handleEnter(e) {
 }
 .drawer-body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 16px 18px;
@@ -978,33 +986,16 @@ function handleEnter(e) {
   .msg-actions { opacity: 1; }
 }
 
-/* 轮数导航：贴在对话区右侧，圆点越小越不占位 */
+/* 对话区定位上下文：右侧刻度轨按它绝对定位 */
 .chat-panel { position: relative; }
-.turn-nav {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
+/* 正文与刻度轨的公共容器：刻度轨只覆盖这一段，不压输入框 */
+.body-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 6px 4px;
-  max-height: 60%;
-  overflow: hidden;
-  z-index: 2;
 }
-.turn-dot {
-  width: 6px;
-  height: 6px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: rgba(148, 163, 184, 0.4);
-  cursor: pointer;
-  transition: background 0.15s, transform 0.15s;
-}
-.turn-dot:hover { background: #7dd3fc; transform: scale(1.6); }
-.turn-dot.active { background: #2563eb; }
 
 /* 排队面板：输入框上方，列出尚未执行的消息 */
 .queue-panel {
