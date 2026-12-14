@@ -33,7 +33,7 @@ OTHER_STUDENT = {"user_id": "u-004", "username": "222608854006", "role": "studen
 @pytest.fixture(autouse=True)
 def temp_env(monkeypatch, tmp_path):
     dispose_engines()
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("DOC_WORKSPACE_DIR", str(tmp_path / "workspace"))
     monkeypatch.setenv("HITL_ENABLED", "1")
     monkeypatch.setenv("WEB_SEARCH_ENABLED", "0")

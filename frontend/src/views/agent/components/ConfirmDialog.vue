@@ -1,5 +1,5 @@
 <script setup>
-// 通用确认弹窗：深色大屏风格，用于删除等危险操作。
+// 通用确认弹窗：深色风格，用于删除等危险操作。
 
 defineProps({
   title: { type: String, default: '确认操作' },

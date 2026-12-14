@@ -16,7 +16,7 @@ NEW_PASSWORD = "new123456"
 
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("AVATAR_DIR", str(tmp_path / "avatars"))
     init_db()
     yield

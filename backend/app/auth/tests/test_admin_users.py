@@ -33,7 +33,7 @@ from app.main import app
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
     # 独立临时库 + 独立头像 / 文档目录
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("AVATAR_DIR", str(tmp_path / "avatars"))
     monkeypatch.setenv("DOC_WORKSPACE_DIR", str(tmp_path / "workspace"))
     monkeypatch.setenv("DEFAULT_RESET_PASSWORD", "123456")

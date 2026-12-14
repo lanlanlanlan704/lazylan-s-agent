@@ -12,7 +12,7 @@ PREFIX = "/api/v1/agent/knowledge/files"
 
 @pytest.fixture(autouse=True)
 def temp_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("LANCEDB_DIR", str(tmp_path / "lancedb"))
     monkeypatch.setenv("KNOWLEDGE_FILES_DIR", str(tmp_path / "files"))
     monkeypatch.setattr(

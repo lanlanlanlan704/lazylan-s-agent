@@ -20,7 +20,7 @@ from app.main import app
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
     dispose_engines()
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("WEB_SEARCH_ENABLED", "0")
     monkeypatch.setenv("MEMORY_USER_ENABLED", "0")
     monkeypatch.setenv("KNOWLEDGE_TOOL_ENABLED", "1")
@@ -203,7 +203,7 @@ def test_legacy_sqlite_table_migrates_process_columns(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
 
-    monkeypatch.setenv("IOC_DB_PATH", str(db_path))
+    monkeypatch.setenv("APP_DB_PATH", str(db_path))
     init_db()
 
     items, _ = store.recent_records("S-OLD", 10)

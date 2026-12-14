@@ -13,7 +13,7 @@ from app.main import app
 
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("WEB_SEARCH_ENABLED", "0")
     monkeypatch.setenv("MEMORY_USER_ENABLED", "0")
     # 不调真实模型：未配置模型时走知识库兜底回答，链路与落库一致

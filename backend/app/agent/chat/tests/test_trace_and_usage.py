@@ -30,7 +30,7 @@ VIEWER = {"user_id": "u-003", "username": "222608854005", "role": "student"}
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
     dispose_engines()
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("WEB_SEARCH_ENABLED", "0")
     init_db()
     usage_service.reset_for_tests()
@@ -472,7 +472,7 @@ def test_ensure_record_columns_adds_trace_json(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
 
-    monkeypatch.setenv("IOC_DB_PATH", str(db_path))
+    monkeypatch.setenv("APP_DB_PATH", str(db_path))
     init_db()
 
     columns = {

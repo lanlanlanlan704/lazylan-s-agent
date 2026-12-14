@@ -38,7 +38,7 @@ def _password_rule_error(password: str, label: str = "密码") -> str | None:
 def authenticate(username: str, password: str) -> dict | None:
     """校验账号密码，成功返回用户信息，失败返回 None。
 
-    用户登录校园 IOC 系统、需要验证账号密码时使用。
+    用户登录校园办公系统、需要验证账号密码时使用。
     不区分"账号不存在"和"密码错误"，避免泄露账号是否存在。
     """
     row = store.get_user_by_username(username)

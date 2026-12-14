@@ -518,7 +518,7 @@ widgets/
 **当前状态**：
 
 - 已完成：上述 1–12 全部实现（后端 `ui` 子包、工具循环与流式层接入、`widgets_json` 落库与老库补列、前端 `widgets/` 九个文件与 `useChat` / `api.js` / `ChatPanel` / `AiAssistant` 接入）。
-- 测试：`cd D:/project/lazylan-s-agent/backend && D:/project/zust_ioc/backend/.venv/Scripts/python.exe -m pytest app/agent/ui/tests -q --tb=line` → **73 passed in 15.69s**（`test_widget_models.py` 33、`test_widget_pipeline.py` 23、`test_ui_actions.py` 17）。
+- 测试：`cd D:/project/lazylan-s-agent/backend && D:/project/lazylan-s-agent/backend/.venv/Scripts/python.exe -m pytest app/agent/ui/tests -q --tb=line` → **73 passed in 15.69s**（`test_widget_models.py` 33、`test_widget_pipeline.py` 23、`test_ui_actions.py` 17）。
 - 已通过 Batch 3A（后端协议 / 能力 / 工具 / 链路）与 Batch 3B（前端组件与流式接入）；前端 `npm run build` 复跑通过（`✓ built in 1.56s`，exit 0）。
 - 全量跨模块验收（`schedule` / `admission` / `chat` / `documents` / `mcp` / `ui` 等目录一起跑）将在本文档完成后独立执行，结果补记于提交说明。
 - 未做（后续）：卡片内直接执行写操作、更多图表形态、卡片导出/收藏、历史卡片的截断、前端组件单测。

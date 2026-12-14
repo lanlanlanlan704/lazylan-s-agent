@@ -94,11 +94,11 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 @app.get("/health")
 def health():
     # 健康检查：确认服务起来了
-    return {"status": "ok", "service": "zust-ioc-backend"}
+    return {"status": "ok", "service": "campus-agent-backend"}
 
 
 # 后端同源提供前端页面：/assets 挂静态资源，其余 GET 路径回退到 index.html，
-# 这样 Vue Router 的 history 模式（/twin、/login 等）刷新也不会 404。
+# 这样 Vue Router 的 history 模式（/profile、/login 等）刷新也不会 404。
 # 只认"真的构建过"的 dist：vite build 失败时会留下空壳 dist（只有 public 拷过来的
 # models/refs），此时 mount /assets 会直接抛 RuntimeError 把整个后端带崩。
 if (DIST_DIR / "assets").is_dir():

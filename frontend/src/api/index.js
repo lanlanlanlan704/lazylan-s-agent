@@ -1,4 +1,4 @@
-// 公共：对后端接口的统一封装。各组调用后端时从这里取函数，不要自己写 fetch 散落各处。
+// 公共：对后端接口的统一封装。各页面调用后端时从这里取函数，不要自己写 fetch 散落各处。
 //
 // 登录态采用「access token + refresh token」：
 //   - access token 只放内存，请求时通过 Authorization 头带上（页面刷新即丢失，防 XSS 读取）
@@ -10,7 +10,7 @@ const BASE = '/api/v1'
 // access token 只保存在内存里
 let accessToken = ''
 // 当前登录用户（含 role）。登录 / 取用户信息时写入，登出时清空。
-// 大屏等页面靠它决定"显示哪个角色的界面"，避免各页面各查一次 /auth/me。
+// 各页面靠它决定"显示哪个角色的界面"，避免各页面各查一次 /auth/me。
 let currentUser = null
 // 并发请求共用同一个刷新过程，避免同时发起多次 /auth/refresh
 let refreshPromise = null
@@ -29,7 +29,7 @@ export function getUserRole() {
   return currentUser ? currentUser.role || '' : ''
 }
 
-// 登录态变化时广播一个事件：大屏据此在原地切换角色界面，
+// 登录态变化时广播一个事件：页面据此在原地切换角色界面，
 // 不用整页刷新（退出登录后回到未登录的六卡布局）。
 function notifyAuthChanged() {
   if (typeof window !== 'undefined') {
@@ -161,7 +161,7 @@ export async function register(phone, password, code) {
   return body
 }
 
-// 当前登录用户（契约 6.4）：大屏顶栏用来显示账号与角色。
+// 当前登录用户：顶栏用来显示账号与角色。
 // 注意 /auth/ 开头的路径不会自动续期，调用前先 ensureSession()。
 export async function fetchMe() {
   const body = await request('/auth/me')
@@ -289,7 +289,7 @@ export async function logout() {
   } finally {
     accessToken = ''
     currentUser = null
-    // 通知大屏回到未登录布局（否则退出后还停在刚才的角色界面）
+    // 通知页面回到未登录布局（否则退出后还停在刚才的角色界面）
     notifyAuthChanged()
   }
 }

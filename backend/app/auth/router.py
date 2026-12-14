@@ -1,4 +1,4 @@
-# 登录鉴权接口（公共底座，架构负责人维护）。
+# 登录鉴权接口：注册、登录、续期、登出与游客找回密码。
 # 对应契约 docs/api/接口契约.md 第 6 节：
 #   POST /api/v1/auth/login    账号密码换 token
 #   POST /api/v1/auth/refresh  用 refresh Cookie 换新的 access token

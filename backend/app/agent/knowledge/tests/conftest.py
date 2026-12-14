@@ -7,7 +7,7 @@ from app.database import dispose_engines
 
 @pytest.fixture(autouse=True)
 def knowledge_tmp_dirs(monkeypatch, tmp_path):
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("LANCEDB_DIR", str(tmp_path / "lancedb"))
     monkeypatch.setenv("KNOWLEDGE_FILES_DIR", str(tmp_path / "files"))
     dispose_engines()

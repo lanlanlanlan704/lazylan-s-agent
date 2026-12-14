@@ -15,7 +15,7 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def temp_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("DOC_WORKSPACE_DIR", str(tmp_path / "workspace"))
     monkeypatch.setenv("ASR_ENABLED", "1")
     monkeypatch.setenv("ASR_PROVIDER", "mock")

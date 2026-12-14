@@ -16,7 +16,7 @@ from app.main import app
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
     # 每个用例使用独立的临时数据库，避免互相污染
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("AVATAR_DIR", str(tmp_path / "avatars"))
     init_db()
     yield

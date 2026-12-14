@@ -17,7 +17,7 @@ from app.main import app
 def temp_db(monkeypatch, tmp_path):
     dispose_engines()
     fts.reset_for_tests()
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("WEB_SEARCH_ENABLED", "0")
     init_db()
     yield

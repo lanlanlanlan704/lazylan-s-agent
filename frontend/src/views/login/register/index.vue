@@ -108,7 +108,7 @@ function handleKeyup(e) {
         <div class="brand-icon">浙</div>
         <div class="brand-text">
           <h1>游客注册</h1>
-          <p>智慧浙科 IOC 系统</p>
+          <p>智慧浙科 · 办公 Agent</p>
         </div>
       </div>
 

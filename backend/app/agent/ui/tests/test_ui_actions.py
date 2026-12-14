@@ -18,7 +18,7 @@ from app.main import app
 
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("WEB_SEARCH_ENABLED", "0")
     monkeypatch.setenv("MEMORY_USER_ENABLED", "0")
     init_db()

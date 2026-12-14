@@ -1,4 +1,4 @@
-# 会话存储：SQLAlchemy + 公共数据库（backend/data/ioc.db）。
+# 会话存储：SQLAlchemy + 公共数据库（backend/data/campus.db）。
 # 只存 token 的 SHA-256 哈希，数据库泄露也拿不到可用的 token。
 
 import hashlib

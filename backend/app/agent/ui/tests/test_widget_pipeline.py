@@ -24,7 +24,7 @@ ADMIN = {"user_id": "u-001", "username": "admin", "role": "admin"}
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
     dispose_engines()
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("WEB_SEARCH_ENABLED", "0")
     monkeypatch.setenv("MEMORY_USER_ENABLED", "0")
     monkeypatch.setenv("UI_WIDGETS_ENABLED", "1")
@@ -557,7 +557,7 @@ def test_ensure_record_columns_adds_widgets_json(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
 
-    monkeypatch.setenv("IOC_DB_PATH", str(db_path))
+    monkeypatch.setenv("APP_DB_PATH", str(db_path))
     init_db()
 
     columns = {

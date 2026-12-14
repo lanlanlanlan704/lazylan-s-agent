@@ -18,7 +18,7 @@ lazylan-s-agent/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py          # FastAPI 入口，挂载 auth 与 agent 全部模块
-│   │   ├── database.py      # SQLAlchemy + SQLite（ioc.db）与 FTS5 初始化
+│   │   ├── database.py      # SQLAlchemy + SQLite（campus.db）与 FTS5 初始化
 │   │   ├── agent/           # 12 个 Agent 功能子包及各自 tests/
 │   │   └── auth/            # 登录鉴权、学院、个人档案与用户管理
 │   └── mcp_servers/         # 独立进程 MCP server（weather_server.py）
@@ -30,7 +30,7 @@ lazylan-s-agent/
 │           ├── profile/     # 个人空间、长期记忆、管理员用户与知识库面板
 │           └── login/       # 登录、游客注册、忘记密码
 ├── .claude/skills/ppt-master/ # PPT 生成与保版式编辑技能包
-├── docs/                    # 设计总览、各模块开发文档、接口契约、课程设计归档
+├── docs/                    # 设计总览、各功能开发文档、接口契约
 └── scripts/                 # 启动脚本与长期摘要演示脚本
 ```
 

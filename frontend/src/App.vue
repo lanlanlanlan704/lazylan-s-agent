@@ -27,7 +27,7 @@ function updateClock() {
 
 // 顶栏右上角的个人空间菜单
 const currentUser = ref(null)
-// 是否已登录：未登录时大屏仍可看，顶栏只显示「登录」
+// 是否已登录：未登录时顶栏只显示「登录」
 const loggedIn = ref(false)
 const menuOpen = ref(false)
 const userMenuRef = ref(null)
@@ -121,8 +121,8 @@ onMounted(() => {
   window.addEventListener('avatar-updated', loadAvatar)
 })
 
-// App 不会因为路由切换而重新挂载，所以监听"是否进入大屏框架"来取账号：
-// 登录页/全屏页跳过，切到大屏时补一次
+// App 不会因为路由切换而重新挂载，所以监听"是否进入框架页"来取账号：
+// 登录页/全屏页跳过，切到框架页时补一次
 watch(
   isStandalone,
   (standalone) => {
@@ -179,7 +179,7 @@ async function handleLogout() {
       <div class="header-right">
         <span class="clock">{{ now }}</span>
 
-        <!-- 未登录：只给一个登录入口，大屏照样能看 -->
+        <!-- 未登录：只给一个登录入口 -->
         <button v-if="!loggedIn" class="login-entry" @click="router.push('/login')">登录</button>
 
         <!-- 已登录：个人空间入口，点开是下拉菜单 -->
@@ -226,7 +226,7 @@ body { margin: 0; font-family: -apple-system, "Microsoft YaHei", sans-serif; bac
 .app { min-height: 100vh; }
 .app-fullscreen { height: 100vh; overflow: hidden; }
 
-/* ===== 大屏整体框架 ===== */
+/* ===== 整体框架 ===== */
 .screen {
   display: flex;
   flex-direction: column;

@@ -27,7 +27,7 @@ export function useDraggableFab() {
     }
   }
 
-  // 位置是容器坐标：限制在容器内，不越出抽屉所在的 .twin-screen
+  // 位置是容器坐标：限制在容器内，不越出抽屉所在的 .screen
   function clampToViewport(p) {
     const w = containerSize.width || window.innerWidth
     const h = containerSize.height || window.innerHeight
@@ -39,7 +39,7 @@ export function useDraggableFab() {
     }
   }
 
-  // 定位用的坐标是"相对 offsetParent"（.twin-screen，从顶栏下方开始），
+  // 定位用的坐标是"相对 offsetParent"（.screen，从顶栏下方开始），
   // 而指针事件、getBoundingClientRect 都是视口坐标，必须换算。
   function containerOrigin(el, rect) {
     const parent = el?.offsetParent

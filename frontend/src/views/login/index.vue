@@ -1,6 +1,6 @@
 <script setup>
-// 登录页：调用 POST /api/v1/auth/login，成功后回大屏，登录态可保持 7 天。
-// 深色科技大屏风，与数字孪生/IOC 大屏视觉统一。样式与注册页共用 auth.css。
+// 登录页：调用 POST /api/v1/auth/login，成功后进入个人空间，登录态可保持 7 天。
+// 深色科技风格。样式与注册页共用 auth.css。
 //
 // 身份 Tab（学生 / 教师 / 游客）只是**输入引导**，不是权限：
 //   - 学生、教师、管理员都是校内账号，后端查 users 表，靠 role 字段区分；
@@ -86,7 +86,7 @@ async function handleLogin() {
   try {
     const res = await login(username.value.trim(), password.value, isVisitor.value ? 'visitor' : 'user')
     if (res.code === 0) {
-      // 把角色写进内存，大屏据此切换界面；后端返回的 role 才是准的
+      // 把角色写进内存，页面据此切换界面；后端返回的 role 才是准的
       await ensureUser()
       const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
       router.push(redirect || '/profile')

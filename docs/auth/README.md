@@ -61,10 +61,10 @@ router.py（HTTP 参数 / 响应）
 
 整个后端共用一个数据库：
 
-- 本地默认：`backend/data/ioc.db`（SQLite，已在 `.gitignore` 中排除）
+- 本地默认：`backend/data/campus.db`（SQLite，已在 `.gitignore` 中排除）
 - 表结构由 SQLAlchemy 模型定义，调用 `init_db()` 时创建
 
-目前 `ioc.db` 中的表：
+目前 `campus.db` 中的表：
 
 | 表 | 所属模块 |
 | --- | --- |
@@ -163,19 +163,19 @@ router.py（HTTP 参数 / 响应）
 **职责**：整个后端只在这里创建数据库连接，各模块不各自维护路径。
 
 ```python
-_DEFAULT_DB_PATH = Path(__file__).resolve().parents[1] / "data" / "ioc.db"
+_DEFAULT_DB_PATH = Path(__file__).resolve().parents[1] / "data" / "campus.db"
 
 def database_url() -> str:
-    url = os.getenv("IOC_DATABASE_URL", "").strip()
+    url = os.getenv("APP_DATABASE_URL", "").strip()
     if url:
         return url
-    path = Path(os.getenv("IOC_DB_PATH", str(_DEFAULT_DB_PATH)))
+    path = Path(os.getenv("APP_DB_PATH", str(_DEFAULT_DB_PATH)))
     return f"sqlite:///{path}"
 ```
 
 - `parents[1]`：从 `app/database.py` 往上到 `backend/`。
-- `IOC_DATABASE_URL`：完整连接串，将来换 MySQL 时直接填。
-- `IOC_DB_PATH`：只改 SQLite 文件路径时用；测试也用它指向临时文件。
+- `APP_DATABASE_URL`：完整连接串，将来换 MySQL 时直接填。
+- `APP_DB_PATH`：只改 SQLite 文件路径时用；测试也用它指向临时文件。
 
 ```python
 def get_engine():
@@ -612,7 +612,7 @@ class LoginRequest(BaseModel):
 ```python
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     init_db()
     yield
     dispose_engines()
@@ -698,8 +698,8 @@ POST /api/v1/auth/logout
 
 | 位置 | 名称 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| 环境变量 | `IOC_DB_PATH` | `backend/data/ioc.db` | SQLite 数据库文件路径 |
-| 环境变量 | `IOC_DATABASE_URL` | 空 | 完整连接串，设置后优先于 `IOC_DB_PATH` |
+| 环境变量 | `APP_DB_PATH` | `backend/data/campus.db` | SQLite 数据库文件路径 |
+| 环境变量 | `APP_DATABASE_URL` | 空 | 完整连接串，设置后优先于 `APP_DB_PATH` |
 | 环境变量 | `COOKIE_SECURE` | `0` | HTTPS 部署时设为 `1` |
 | `settings.py` | `ACCESS_TOKEN_EXPIRE_SECONDS` | 900 | access 有效期 |
 | `settings.py` | `REFRESH_TOKEN_EXPIRE_SECONDS` | 604800 | refresh 有效期（7 天） |
@@ -707,7 +707,7 @@ POST /api/v1/auth/logout
 换 MySQL 时只需设置，例如：
 
 ```ini
-IOC_DATABASE_URL=mysql+pymysql://user:password@127.0.0.1:3306/zust_ioc
+APP_DATABASE_URL=mysql+pymysql://user:password@127.0.0.1:3306/campus_agent
 ```
 
 模型和查询代码不需要改（需额外安装 MySQL 驱动）。
@@ -718,8 +718,8 @@ IOC_DATABASE_URL=mysql+pymysql://user:password@127.0.0.1:3306/zust_ioc
 
 1. **Cookie 按主机名隔离**：`localhost` 和 `127.0.0.1` 的登录态互不相通，排查"登出了还在线"时先看域名。
 2. **登出只影响当前会话**：同一账号在其他浏览器/设备上的会话仍然有效。
-3. **删除 `ioc.db` 会让所有人掉线**：登录会话和聊天记录都在这一个库里，删库等于全部清空。
-4. **业务接口目前未强制鉴权**：设备、孪生、Agent 接口还没有加 `get_current_user` 依赖，这是演示阶段的策略；收紧时在对应路由加依赖即可。
+3. **删除 `campus.db` 会让所有人掉线**：登录会话和聊天记录都在这一个库里，删库等于全部清空。
+4. **业务接口目前未强制鉴权**：Agent 的部分接口还没有加 `get_current_user` 依赖，这是演示阶段的策略；收紧时在对应路由加依赖即可。
 5. **refresh token 采用"删除式轮换"**：旧 token 用后即删，不支持重放检测；若以后需要识别 token 被盗，可改为保留作废标记并作废整组会话。
 6. **改密与重置的会话策略不同**：6.8 修改密码不踢其他设备；6.11 忘记密码会作废该账号全部 token，因为无法确认原密码持有者是谁。
 7. **模拟短信下重置有被冒用风险**：`SMS_PROVIDER=mock` 时验证码随响应返回，知道手机号就能重置游客密码，仅限本地演示。

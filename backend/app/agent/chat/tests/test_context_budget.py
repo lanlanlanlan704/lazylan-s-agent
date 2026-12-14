@@ -15,7 +15,7 @@ from app.database import dispose_engines, get_session, init_db
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
     dispose_engines()
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     monkeypatch.setenv("CONTEXT_WINDOW_TOKENS", "1048576")
     monkeypatch.setenv("CONTEXT_COMPACT_RATIO", "0.75")
     monkeypatch.setenv("CONTEXT_COMPACT_MAX_TOKENS", "150000")

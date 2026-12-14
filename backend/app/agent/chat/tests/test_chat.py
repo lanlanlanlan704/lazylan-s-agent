@@ -19,7 +19,7 @@ from app.main import app
 
 @pytest.fixture(autouse=True)
 def temp_db(monkeypatch, tmp_path):
-    monkeypatch.setenv("IOC_DB_PATH", str(tmp_path / "ioc.db"))
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "campus.db"))
     # 默认关闭联网搜索，避免测试产生真实请求和费用
     monkeypatch.setenv("WEB_SEARCH_ENABLED", "0")
     # 原有聊天用例继续验证无工具链路；跨会话记忆与知识库工具用例按需单独开启。

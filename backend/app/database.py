@@ -7,19 +7,19 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-_DEFAULT_DB_PATH = Path(__file__).resolve().parents[1] / "data" / "ioc.db"
+_DEFAULT_DB_PATH = Path(__file__).resolve().parents[1] / "data" / "campus.db"
 
 # 同一个 URL 复用同一个 engine，避免重复创建连接池
 _engines: dict[str, object] = {}
 
 
 def database_url() -> str:
-    """优先使用完整连接串 IOC_DATABASE_URL，否则用 SQLite 文件路径 IOC_DB_PATH。"""
-    url = os.getenv("IOC_DATABASE_URL", "").strip()
+    """优先使用完整连接串 APP_DATABASE_URL，否则用 SQLite 文件路径 APP_DB_PATH。"""
+    url = os.getenv("APP_DATABASE_URL", "").strip()
     if url:
         return url
 
-    path = Path(os.getenv("IOC_DB_PATH", str(_DEFAULT_DB_PATH)))
+    path = Path(os.getenv("APP_DB_PATH", str(_DEFAULT_DB_PATH)))
     path.parent.mkdir(parents=True, exist_ok=True)
     return f"sqlite:///{path}"
 
