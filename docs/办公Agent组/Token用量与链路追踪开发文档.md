@@ -15,7 +15,7 @@
   3. **一轮 trace**：`TurnTracer` 记录首字、总耗时、模型轮数、准备阶段检索耗时、工具 span 与用量，`done` 事件与历史消息都返回同一份结构。
   4. **落库与回读**：记录表新增 `trace_json` 列，老库启动时自动补列；历史消息接口原样返回 `trace`。
   5. **聚合看板数据**：`GET /api/v1/agent/trace/summary` 返回轮数、首字均值、耗时均值与 p95、平均模型轮数、工具调用排行、token 合计与口径分布；`scope=mine` 只看自己，`scope=all` 仅管理员。
-  6. **端到端评测**：新增离线可跑的 `eval_e2e`（14 道用例），一起评"工具选得对不对、该拒答有没有拒、表述有没有违规、耗时与 token 是否超预算"。
+  6. **端到端评测**：新增离线可跑的 `eval_e2e`（15 道用例），一起评"工具选得对不对、该拒答有没有拒、表述有没有违规、耗时与 token 是否超预算"。
 - **本期不做**：
   - 面向普通用户的前端看板页面（`fetchTraceSummary` 已提供接口封装，但没有做管理台页面）；
   - 多进程/多实例的指标聚合（汇总只读数据库里的 trace，已是跨进程可用的口径，但没有做 Prometheus 之类的实时指标）；
@@ -48,7 +48,12 @@
   "prompt_tokens": 9240,
   "completion_tokens": 318,
   "total_tokens": 9558,
-  "usage_source": "api"
+  "usage_source": "api",
+  "first_prompt_tokens": 6280,
+  "model": "deepseek-chat",
+  "prompt_estimate_tokens": 5400,
+  "tools_estimate_tokens": 1480,
+  "hints_estimate_tokens": 260
 }
 ```
 
@@ -61,14 +66,29 @@
 | `tool_spans` | `array` | 每个工具调用的 `{name, ok, ms}`，按结束顺序；未配对到开始事件的补 `ms=0` |
 | `prompt_tokens` / `completion_tokens` / `total_tokens` | `int` | 本轮累计用量；`estimated` 口径下 `total = prompt + completion` |
 | `usage_source` | `string` | `api` = 厂商真实用量；`estimated` = 本地字符估算 |
+| `first_prompt_tokens` | `int` | 第一轮（带着完整历史发送的那一轮）的真实 prompt 大小；工具循环里只有它能代表"历史有多大"，上下文用量面板用它做真值锚点。`estimated` 口径下为 `0` |
+| `model` | `string` | 本轮使用的模型名，token 校准按它分桶 |
+| `prompt_estimate_tokens` | `int` | 发送前对整次请求的原始估算（消息 + 工具定义 + 运行时提示）；仅在拿到真实用量时有值，与 `first_prompt_tokens` 配对构成校准样本 |
+| `tools_estimate_tokens` | `int` | 其中工具定义（`payload.tools`）的估算 |
+| `hints_estimate_tokens` | `int` | 其中运行时追加的工具提示（排课 / 知识库 / 记忆 / 界面等 hint）的估算 |
+
+### 2.2.1 token 校准（`chat/token_calibration.py`）
+
+本地估算与模型分词器无关，换厂商/换模型后偏差方向和幅度都不同，所以不能写死一个系数：
+
+- `record(model, base, real)`：每轮拿到真实用量后，以 `real / base` 为新样本；已有样本时按 0.7 旧 / 0.3 新平滑，系数夹在 0.5–3.0；估算基数低于 80 token 的轮次不采信（噪声太大）。
+- `factor(model)`：进程内缓存；重启或换模型后首次用到时，从最近 200 条带 `model` / `prompt_estimate_tokens` / `first_prompt_tokens` 的真实 trace 回算（按估算量加权），无需持久化文件，也不需要数据库新表。
+- 换模型时键不同、各算各的，因此"换成其它模型统计仍然准"是这套设计的直接结果，而不是靠经验调参。
+
 
 ### 2.3 接口变动（同步更新 `docs/api/接口契约.md` §5.1、§5.3、新增 §5.32）
 
 - **流式对话 `POST /api/v1/agent/chat/stream`**：`done` 事件的数据里新增 `trace`，结构同 2.2。
 - **历史消息 `GET /api/v1/agent/sessions/{session_id}/messages`**：每条消息新增 `trace` 字段（老记录为 `null`）。
 - **上下文用量 `GET /api/v1/agent/sessions/{session_id}/context-usage`**：在原有字段之后**追加**两个字段，旧字段与旧前端逻辑完全不受影响：
-  - `last_turn_usage`：最近一轮的真实链路用量，字段为 `record_id`、`created_at`、`ttft_ms`、`duration_ms`、`llm_rounds`、`retrieval_ms`、`prompt_tokens`、`completion_tokens`、`total_tokens`、`usage_source`；会话还没有完成的轮次时为 `null`。
+  - `last_turn_usage`：最近一轮的真实链路用量，字段为 `record_id`、`created_at`、`ttft_ms`、`duration_ms`、`llm_rounds`、`retrieval_ms`、`prompt_tokens`、`completion_tokens`、`total_tokens`、`first_prompt_tokens`、`usage_source`；会话还没有完成的轮次时为 `null`。
   - `session_tokens`：整段会话累计用量 `{session_id, turns, prompt_tokens, completion_tokens, total_tokens, measured_turns, estimated_turns}`，其中 `measured_turns` 是真实用量轮数、`estimated_turns` 是估算轮数，两者之和等于 `turns`。
+  - 原有 `used_tokens` / `breakdown` / `estimated` 的**口径已改为贴近真实**：见 2.5。
 - **新增 `GET /api/v1/agent/trace/summary`**：见 2.4。
 
 ### 2.4 链路汇总接口
@@ -116,6 +136,23 @@
 
 **口径说明：** 分位数用"最近秩"算法（`trace.percentile`，与 `eval_e2e` 共用同一实现，避免两处口径漂移）；`ttft_ms` 为 `null` 的轮次不计入首字均值，但计入总耗时均值与轮数；只统计 `trace_json` 非空且已有回答的记录，因此进行中的轮次与老记录都不会进入汇总。
 
+### 2.5 上下文用量圆圈改按真实口径（`chat/usage.py`）
+
+旧实现有两个偏差，导致面板数字和实际发送量对不上（截图里"圆圈 875 / 本轮 3.1K"就是这么来的）：
+
+1. 工具定义（`payload.tools`，实测约 1.5K tokens）完全没算；
+2. 落库快照是回答前拍的，不含运行时追加的工具提示；且字符估算本身偏低约 1.2–1.3 倍。
+
+新口径：
+
+- **有真实锚点就用真值**：最近一轮 trace 是 `usage_source=api` 且带有配对样本时，取 `first_prompt_tokens / prompt_estimate_tokens` 作为换算比，把本地算出的三段明细整体等比放大到真值；`estimated=false`，前端不显示 `≈`。
+- **没有真值才估算**：按 2.2.1 的模型系数换算，`estimated=true`，前端显示 `≈`；工具定义与工具提示的估算仍从最近一轮 trace 取（没有真实用量时 trace 不记配对样本，但工具开销照记）。
+- **工具开销补进系统段**：`tools_estimate_tokens + hints_estimate_tokens` 加进 `system_and_tools` 后一起换算。
+- **三段严格相加等于 `used_tokens`**：取整误差补在最大的一段上，`used_tokens == sum(breakdown)` 始终成立。
+
+压缩判定（`context_budget.is_over_budget(messages, tools, model)`）也改为校准后的口径，并同时计入工具定义：准备阶段（`service.fit_budget`，由 `prepare_turn(tools=...)` 传入本轮工具定义）与工具循环每轮发送前（`streaming.before_round`）都用同一函数。
+
+
 ---
 
 ## 3. 处理流程（从提问到落库）
@@ -136,10 +173,19 @@
 每次模型调用结束把该轮 usage 加进 `usage_totals`，只要有任意一轮拿到真实用量就把 `source` 标为 `api`。整轮结束时额外产出一个 `usage` 事件：
 
 ```json
-{ "event": "usage", "data": { "prompt_tokens": 9240, "completion_tokens": 318, "total_tokens": 9558, "llm_rounds": 2, "source": "api" } }
+{ "event": "usage", "data": { "prompt_tokens": 9240, "completion_tokens": 318, "total_tokens": 9558, "llm_rounds": 2, "source": "api", "first_prompt_tokens": 6280 } }
 ```
 
-`llm_rounds` 用循环步数 `step`，即真正调了几次模型。
+`llm_rounds` 用循环步数 `step`，即真正调了几次模型。`first_prompt_tokens` 取**第一轮**的 `prompt_tokens`：这一轮带着完整历史发送，最接近"当前上下文有多大"；后续轮次是在该轮基础上追加工具结果，不能代表历史规模。
+
+### 第 3.1 步：非工具路径也要真实用量（`llm/client.py`、`chat/service.py`）
+
+普通问答（含图片问答）以前只用 `stream_chat_completion()` 的文本增量，厂商回传的 usage 被直接丢弃，导致这些轮次永远只能估算。现在：
+
+- `llm.client` 增加 `begin_usage_capture()` 上下文（`ContextVar`）与 `record_usage()`，`stream_chat_completion()` 协议与调用方式不变，只把尾包 usage 收进当前采集槽；
+- `service.stream_answer()` 用采集槽包住模型调用，结束后把最后一条 usage 写进 `turn["plain_usage"]`；
+- `stream_turn` 收到 `plain_usage` 后 `tracer.add_usage(..., source="api")`，并登记原始估算，因此**普通问答也能参与校准**。
+- 视觉模型（`vision/providers.py`）同样走同一采集槽，`stream_options.include_usage` 跟随 `LLM_STREAM_INCLUDE_USAGE` 开关（不认该字段的厂商关掉开关后两条链路一起降级，不会让图片问答 400）。
 
 ### 第 4 步：流式转发时同步打点（`chat/routes/streaming.py`）
 
@@ -150,12 +196,14 @@
 | 第一段非空 `token` | `mark_first_token()`（只记第一次），随后每段都调也不会被覆盖 |
 | `tool_call` | `tool_started(id, name)` 记起点 |
 | `tool_result` | `tool_finished(id, name, ok)` 结算成一条 span |
-| `usage` | `add_usage(...)` 累加用量与轮数，不推给前端 |
+| `usage` | `add_usage(...)` 累加用量与轮数，不推给前端；同时拿到 `first_prompt_tokens` |
+
+进入工具循环前先 `tracer.set_prompt_estimate(完整请求估算, 工具定义估算, 工具提示估算)`，与真实用量配对后写进 trace，供校准使用。
 
 ### 第 5 步：收尾定口径、落库、下发（`streaming.py`、`chat/service.py`）
 
-- 若 `usage_source` 仍是 `estimated`，用 `context_budget.estimate_messages(本轮 messages)` 和 `estimate_text(回答)` 现场估一遍再 `set_estimated_tokens()`，保证估算口径下 `prompt/completion` 也有值。
-- `trace = tracer.finish()`（幂等，可重复调用返回同一份），同时写进 `turn["trace"]` 与 `done` 事件。
+- 若 `usage_source` 仍是 `estimated`，用 `context_budget.estimate_request(本轮 messages, 工具定义)` 和 `estimate_text(回答)` 现场估一遍再 `set_estimated_tokens()`，保证估算口径下 `prompt/completion` 也有值（工具定义也计入）。
+- `trace = tracer.finish()`（幂等，可重复调用返回同一份），同时写进 `turn["trace"]` 与 `done` 事件；第一次 `finish()` 时若本轮有真实用量与配对估算，会顺带 `token_calibration.record(...)` 更新按模型的系数（用 `_calibration_fed` 保证只记一次）。
 - `service.save_answer()` 把 `trace` 交给 `store.set_output()` 写进 `trace_json`，与回答、思考、工具、依据在同一次提交里落库。
 - 用户中途停止不会有 `done`，`output` 为空，`trace_json` 也不写，因此不会污染汇总。
 
@@ -169,7 +217,7 @@
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `LLM_STREAM_INCLUDE_USAGE` | `1` | 流式请求是否带 `stream_options.include_usage`。个别兼容接口不认这个字段时可设 `0` 降级，此时 `usage_source` 全部为 `estimated`（功能不受影响，只是用量变回估算） |
+| `LLM_STREAM_INCLUDE_USAGE` | `1` | 流式请求是否带 `stream_options.include_usage`（文本与视觉两条链路共用）。个别兼容接口不认这个字段时可设 `0` 降级，此时 `usage_source` 全部为 `estimated`（功能不受影响，只是用量变回估算） |
 
 复用已有配置，无新增开关：
 
@@ -184,13 +232,13 @@
 - **真实与估算的区分**：`usage_source=estimated` 时 token 数前加 `≈`，并在 `title` 提示"厂商未返回用量，按本地估算"；`api` 时不加符号，`title` 为"用量由模型厂商返回"。前端不解释内部原因，只做这一处标记。
 - **流式与历史的字段对齐（`chat/useChat.js`、`ChatPanel.vue`）**：流式期间 `streaming.trace = null`（面板不显示耗时摘要，因为本轮还没结束）；`done` 到达时写入 `data.trace`；历史列表每条消息直接带 `trace`，刷新后回看的展示与刚答完完全一致。
 - **接口封装（`js/api.js`）**：新增 `fetchTraceSummary({sessionId, limit, scope})`，对应契约 5.32；`fetchContextUsage` 无需改动即可拿到新增的 `last_turn_usage` / `session_tokens`（现有 `ContextUsage.vue` 只读旧字段，因此这两个新字段目前由前端按需取用，不影响现有用量圆圈）。
-- **上下文用量圆圈（`chat/ContextUsage.vue`）**：保持原样，仍显示"已用 / 阈值"与三段明细；本轮真实用量与整会话累计是同一接口返回的补充信息，供后续做详情面板使用。
+- **上下文用量圆圈（`chat/ContextUsage.vue`）**：显示"已用 / 窗口"与三段明细；`estimated=false` 时不显示 `≈`（数字来自最近一轮真实 prompt 的等比换算），估算兜底时才显示 `≈`。本轮真实用量与整会话累计是同一接口返回的补充信息，供后续做详情面板使用。
 
 ---
 
 ## 6. 测试清单
 
-测试文件：`backend/app/agent/chat/tests/test_trace_and_usage.py`（25 个用例），以及被同步修改的 `backend/app/agent/documents/tests/test_stream.py`。
+测试文件：`backend/app/agent/chat/tests/test_trace_and_usage.py`（27 个用例）、`backend/app/agent/chat/tests/test_token_calibration.py`（16 个用例，含"估算兜底仍计工具开销"回归），以及被同步修改的 `backend/app/agent/documents/tests/test_stream.py`。
 
 | 场景 | 用例 |
 | --- | --- |
@@ -203,6 +251,12 @@
 | `TurnTracer` 的首字/总耗时、未 start、工具 span、口径回落 | `test_tracer_measures_ttft_and_duration`、`test_tracer_without_start_returns_zero_duration_and_no_ttft`、`test_tracer_records_tool_spans_and_rounds`、`test_tracer_api_usage_sums_and_estimated_fallback` |
 | 分位数算法 | `test_percentile_nearest_rank` |
 | `done` 事件带 trace（真实用量 / 估算兜底），且与落库同一份 | `test_stream_turn_done_trace_uses_api_usage`、`test_stream_turn_falls_back_to_estimated_usage` |
+| 工具循环的 `usage` 事件带第一轮真实 prompt | `test_tool_loop_usage_sums_each_round` |
+| 流式层登记校准样本并更新模型系数 | `test_stream_turn_records_calibration_sample` |
+| 非工具路径的真实用量也能进 trace 并参与校准 | `test_plain_stream_usage_is_captured` |
+| 工具定义计入估算；加工具后越线 | `test_estimate_tools_counts_schema_definition`、`test_estimate_request_includes_tools`、`test_is_over_budget_counts_tools`、`test_estimate_tools_handles_unserializable` |
+| 校准系数：默认 1.0、平滑、上下限、忽略小样本、按 trace 回算、换算 | `test_factor_defaults_to_one_without_samples`、`test_record_updates_factor_and_smooths`、`test_record_ignores_tiny_or_invalid_samples`、`test_record_clamps_extreme_ratios`、`test_factor_seeded_from_persisted_traces`、`test_calibrate_applies_factor` |
+| 用量面板以真实 prompt 为锚点等比换算、工具开销补进系统段、三段求和一致、估算兜底与模型系数 | `test_usage_anchors_on_real_prompt_and_scales_breakdown`、`test_usage_adds_tools_and_hints_to_system_part`、`test_usage_keeps_sum_consistent_after_scaling`、`test_usage_falls_back_to_estimated_without_real_prompt`、`test_usage_estimated_fallback_uses_model_factor`、`test_usage_ignores_estimated_turns_as_anchor` |
 | 落库与历史消息回读 | `test_trace_json_persisted_and_returned_in_messages` |
 | 老库自动补 `trace_json` 列且数据不丢 | `test_ensure_record_columns_adds_trace_json` |
 | 汇总接口 `mine` / `all` / 单会话过滤与各指标 | `test_trace_summary_mine_and_all_scope` |
@@ -231,6 +285,9 @@
 - **厂商兼容性**：`stream_options.include_usage` 并非所有 OpenAI 兼容接口都认。不认的接口一般会忽略该字段（无害，退回估算），个别接口可能直接 400；此时用 `LLM_STREAM_INCLUDE_USAGE=0` 关掉即可，不影响主流程。
 - **尾包解析顺序是硬约束**：一旦有人把"先判 `choices` 为空"改回解析开头，真实用量会**静默**全部丢失（不会报错，只是 `usage_source` 全变 `estimated`）。已用专门用例锁住这一点。
 - **估算与真实的偏差**：`estimated` 口径按字符数估算，中文场景偏差通常在 10%–30%，只用于展示趋势与兜底，不应作为结算依据。汇总接口同时给出 `usage_source` 分布，就是为了让人一眼看出数据可靠性。
+- **校准依赖厂商回传用量**：`LLM_STREAM_INCLUDE_USAGE=0`、厂商不认该字段或图片模型不回用量时，系数停在旧值（或 1.0），用量面板退回估算并显示 `≈`。系数从 trace 回算依赖至少一条真实样本；新模型前一两轮仍可能偏，属预期。
+- **锚点是"第一轮的完整请求"**：工具循环里首轮 prompt 包含完整历史，用它换算上下文占比是最接近的口径；如果首轮之后的工具结果很长，本轮实际累计消耗会明显高于面板显示，这是刻意区分"上下文有多满"与"这一轮烧了多少"。
+- **系数有上下限与平滑**：极端单轮（工具输出被截断、厂商统计异常）不会把系数一次带飞；代价是偏差收敛慢，通常需要 3–5 轮。
 - **汇总样本有上限**：`limit` 最大 1000 条，统计的是"最近 N 轮"而不是全量历史；跨库统计不适合拿来做月度账单。
 - **聚合只读已完成轮次**：进行中、被停止、老版本没有 `trace_json` 的记录都不计入，因此 `turns` 会小于真实提问数，这是刻意的——半截数据会污染均值。
 - **`eval_e2e` 的离线用例是 stub**：默认跑的是用例自带的模拟结果，验证的是"打分逻辑与数据集结构"，不等于真实模型表现；接真实模型需传 `runner`。
@@ -245,10 +302,10 @@
 3. `TurnTracer` 与 `percentile` / `summarize_traces` 能力层；
 4. 流式路由打点、估算兜底、`done.trace` 下发与落库（含老库补列）；
 5. `context-usage` 追加 `last_turn_usage` / `session_tokens`，新增 `trace/summary` 路由与管理员校验；
-6. 端到端评测 `eval_e2e` 与 14 道用例；
+6. 端到端评测 `eval_e2e` 与 15 道用例；
 7. 前端耗时摘要与 `fetchTraceSummary` 封装，补契约与本文档。
 
 **当前状态**：
 
-- 已完成：上述 1–7 全部实现，`chat/tests + documents/tests` 全量通过（新增 `test_trace_and_usage.py` 25 passed），`eval_e2e` 离线 14/14 通过，前端 `vite build` 通过。
-- 未做（后续）：前端管理台看板页面、成本折算、实时指标导出、历史记录用量回填。
+- 已完成：上述 1–7 全部实现；token 统计口径对齐真实值（2.2.1 校准、2.5 用量面板锚定真实 prompt、工具定义计入估算与压缩判定、非工具路径采集真实用量）。后端全量 `834 passed`（借用环境缺 `python-pptx` 时 `test_pptx_gets_logo_on_every_slide` 会报缺模块，补上依赖后通过），其中 `test_trace_and_usage.py` 27 个、`test_token_calibration.py` 16 个用例；`eval_e2e` 离线 15/15 通过；前端 `vite build` 通过。
+- 未做（后续）：前端管理台看板页面、成本折算、实时指标导出、历史记录用量回填；校准系数未做持久化（重启后从 trace 回算，已够用）。

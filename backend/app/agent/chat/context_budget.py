@@ -1,11 +1,12 @@
 # 上下文预算：估算 token、轻量剪枝、全量压缩、缩容兜底。
 # 纯能力层，不依赖 FastAPI；路由和工具循环只调用这里的函数。
 
+import json
 import logging
 import re
 
 from app.agent import llm
-from app.agent.chat import checkpoints, store
+from app.agent.chat import checkpoints, store, token_calibration
 from app.agent.config import (
     context_compact_threshold,
     context_keep_tokens,
@@ -59,13 +60,42 @@ def estimate_messages(messages: list[dict]) -> int:
     return total
 
 
+def estimate_tools(specs: list[dict] | None) -> int:
+    """工具定义（payload.tools）的原始估算：函数名、描述、参数 schema 都会进提示词。"""
+    if not specs:
+        return 0
+    try:
+        raw = json.dumps(specs, ensure_ascii=False)
+    except (TypeError, ValueError):
+        raw = str(specs)
+    return estimate_text(raw)
+
+
+def estimate_request(messages: list[dict], tools: list[dict] | None = None) -> int:
+    """整次请求的原始估算：消息 + 工具定义。"""
+    return estimate_messages(messages) + estimate_tools(tools)
+
+
+def calibrated_tokens(messages: list[dict], tools: list[dict] | None = None, model: str | None = None) -> int:
+    """按模型校准系数换算后的真实口径估算，用于压缩判定与用量展示。
+
+    系数来自 token_calibration：同一批真实用量回算，换模型后各算各的。
+    """
+    return token_calibration.calibrate(estimate_request(messages, tools), model)
+
+
 def compact_threshold() -> int:
     """当前生效的软阈值。"""
     return context_compact_threshold()
 
 
-def is_over_budget(messages: list[dict]) -> bool:
-    return estimate_messages(messages) > compact_threshold()
+def is_over_budget(
+    messages: list[dict],
+    tools: list[dict] | None = None,
+    model: str | None = None,
+) -> bool:
+    """校准后的请求量是否超过软阈值。"""
+    return calibrated_tokens(messages, tools, model) > compact_threshold()
 
 
 def ensure_alternation(messages: list[dict]) -> list[dict]:

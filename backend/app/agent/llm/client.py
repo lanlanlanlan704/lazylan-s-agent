@@ -2,6 +2,7 @@
 # 只要厂商兼容该协议（通义、DeepSeek、智谱、Ollama 等），改环境变量即可切换。
 
 from contextvars import ContextVar
+from contextlib import contextmanager
 import json
 from typing import Iterator
 
@@ -11,6 +12,29 @@ from app.agent import config
 from app.agent.config import get_llm_settings
 
 _turn_temperature: ContextVar[float | None] = ContextVar("llm_turn_temperature", default=None)
+# 本轮流式调用的真实用量采集槽：setup 时放一个 list，读完流后取走。
+# 用 ContextVar 是为了不改 stream_chat_completion 的签名（调用方与测试都按单参数调用）。
+_usage_sink: ContextVar[list | None] = ContextVar("llm_usage_sink", default=None)
+
+
+@contextmanager
+def begin_usage_capture() -> Iterator[list]:
+    """开启本轮真实用量采集；退出时还原，避免串到后续请求。"""
+    sink: list = []
+    token = _usage_sink.set(sink)
+    try:
+        yield sink
+    finally:
+        _usage_sink.reset(token)
+
+
+def record_usage(usage: dict | None) -> None:
+    """把一条真实用量交给当前采集槽（没有开启采集时静默丢弃）。"""
+    if not isinstance(usage, dict):
+        return
+    sink = _usage_sink.get()
+    if sink is not None:
+        sink.append(usage)
 
 
 def set_turn_temperature(value: float | None) -> None:
@@ -273,7 +297,11 @@ async def parse_sse_usage(lines, include_usage: bool = True):
 
 
 async def stream_chat_completion(messages: list[dict], temperature: float | None = None):
-    """流式调用模型，逐段产出文本增量。"""
+    """流式调用模型，逐段产出文本增量。
+
+    厂商在尾包回传真实用量时，若本轮开启了用量采集（begin_usage_capture），
+    会把归一化后的用量追加进采集列表；不开采集时行为与旧版完全一致。
+    """
     settings = get_llm_settings()
     include_usage = config.llm_stream_include_usage()
     async with httpx.AsyncClient(timeout=settings["timeout"]) as client:
@@ -287,3 +315,5 @@ async def stream_chat_completion(messages: list[dict], temperature: float | None
             async for event in iter_sse_events(resp.aiter_lines(), include_usage=include_usage):
                 if event["type"] == "text":
                     yield event["text"]
+                elif event["type"] == "usage":
+                    record_usage(event["usage"])

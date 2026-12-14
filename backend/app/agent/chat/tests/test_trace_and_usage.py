@@ -237,6 +237,8 @@ def test_tool_loop_usage_sums_each_round(monkeypatch):
         "total_tokens": 1150,
         "llm_rounds": 2,
         "source": "api",
+        # 第一轮（带完整历史发送的那一轮）的真实 prompt，供上下文用量做锚点
+        "first_prompt_tokens": 500,
     }
     assert events[-1]["event"] == "done"
 
@@ -420,6 +422,84 @@ def test_stream_turn_falls_back_to_estimated_usage(monkeypatch):
     assert result["completion_tokens"] > 0
     assert result["total_tokens"] == result["prompt_tokens"] + result["completion_tokens"]
     assert saved[0]["trace"] == result
+
+
+# ---------------------------------------------------------------- 落库与读回
+
+
+def test_stream_turn_records_calibration_sample(monkeypatch):
+    """真实用量与发送前原始估算一起写进 trace，并喂给按模型的校准系数。"""
+    from app.agent.chat import token_calibration
+
+    token_calibration.reset_for_tests()
+    monkeypatch.setenv("LLM_MODEL", "stream-cal-model")
+
+    async def fake_run_turn(messages, tools=None, cancel=None, before_round=None):
+        yield {"event": "token", "data": {"text": "答案"}}
+        yield {
+            "event": "usage",
+            "data": {
+                "prompt_tokens": 1234,
+                "completion_tokens": 10,
+                "total_tokens": 1244,
+                "llm_rounds": 1,
+                "source": "api",
+                "first_prompt_tokens": 1200,
+            },
+        }
+
+    events, saved = _run_stream(monkeypatch, _turn(), fake_run_turn)
+    result = next(data for name, data in events if name == "done")["trace"]
+
+    assert result["usage_source"] == "api"
+    assert result["model"] == "stream-cal-model"
+    assert result["first_prompt_tokens"] == 1200
+    # 工具定义 + 消息的原始估算登记下来了，且小于真实值（估算偏保守）
+    assert result["prompt_estimate_tokens"] > 0
+    assert result["tools_estimate_tokens"] > 0
+    assert token_calibration.samples("stream-cal-model") == 1
+    assert saved[0]["trace"] == result
+
+
+def test_plain_stream_usage_is_captured(monkeypatch):
+    """非工具路径：stream_answer 拿到的真实用量也要进 trace 并能校准。"""
+    from app.agent import llm
+    from app.agent.chat import service as chat_service, token_calibration
+
+    token_calibration.reset_for_tests()
+    monkeypatch.setenv("LLM_MODEL", "plain-cal-model")
+    monkeypatch.setattr(llm, "is_llm_configured", lambda: True)
+
+    async def fake_stream(messages):
+        # 模拟厂商回传用量：走与真实客户端相同的采集槽
+        llm.record_usage(
+            {"prompt_tokens": 7000, "completion_tokens": 20, "total_tokens": 7020}
+        )
+        yield "普通回答"
+
+    monkeypatch.setattr(llm, "stream_chat_completion", fake_stream)
+    monkeypatch.setattr(
+        chat_service, "save_answer", lambda turn, answer: {"id": 1, "created_at": 1.0}
+    )
+
+    async def collect():
+        return [
+            chunk
+            async for chunk in streaming.stream_turn(
+                # 内容要足够长：原始估算低于校准样本下限的轮次不采信
+                _turn(messages=[{"role": "user", "content": "请介绍一下校园办公助手的功能和用法。" * 10}]),
+                {"user_id": "u-001"},
+            )
+        ]
+
+    events = _parse_sse("".join(_run(collect())))
+    result = next(data for name, data in events if name == "done")["trace"]
+
+    assert result["usage_source"] == "api"
+    assert result["prompt_tokens"] == 7000
+    assert result["first_prompt_tokens"] == 7000
+    assert result["prompt_estimate_tokens"] > 0
+    assert token_calibration.samples("plain-cal-model") == 1
 
 
 # ---------------------------------------------------------------- 落库与读回

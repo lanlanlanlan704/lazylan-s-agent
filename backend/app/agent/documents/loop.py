@@ -176,6 +176,9 @@ async def run_turn(
     step = 0
     usage_totals = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     usage_source = "estimated"
+    # 第一轮真实 prompt 大小：这一轮"带着完整历史"发送，最接近本轮请求的真实规模，
+    # 上下文用量与 token 校准都用它做锚点（累加值会把后续轮次的工具输出也算进去）
+    first_prompt_tokens = 0
 
     while True:
         if cancel and cancel():
@@ -199,6 +202,8 @@ async def run_turn(
                         for key in usage_totals:
                             usage_totals[key] += int(round_usage.get(key) or 0)
                         usage_source = "api"
+                        if not first_prompt_tokens:
+                            first_prompt_tokens = int(round_usage.get("prompt_tokens") or 0)
                 else:
                     yield event
         except Exception:
@@ -214,6 +219,7 @@ async def run_turn(
                     **usage_totals,
                     "llm_rounds": step,
                     "source": usage_source,
+                    "first_prompt_tokens": first_prompt_tokens,
                 },
             }
             yield {"event": "done", "data": {"text": text, "steps": step}}

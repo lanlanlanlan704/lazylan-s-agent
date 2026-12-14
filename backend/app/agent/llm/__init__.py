@@ -2,10 +2,12 @@
 
 from app.agent.llm.client import (
     ThinkTagSplitter,
+    begin_usage_capture,
     extract_reasoning_delta,
     is_llm_configured,
     normalize_usage,
     parse_sse_usage,
+    record_usage,
     set_turn_temperature,
     split_think_text,
     stream_chat_completion,
@@ -14,10 +16,12 @@ from app.agent.llm.client import (
 
 __all__ = [
     "ThinkTagSplitter",
+    "begin_usage_capture",
     "extract_reasoning_delta",
     "is_llm_configured",
     "normalize_usage",
     "parse_sse_usage",
+    "record_usage",
     "set_turn_temperature",
     "split_think_text",
     "stream_chat_completion",

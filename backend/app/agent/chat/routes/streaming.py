@@ -4,7 +4,7 @@
 import logging
 
 from app.agent import config
-from app.agent.chat import active_turns, service
+from app.agent.chat import active_turns, context_budget, service
 from app.agent.chat import usage as usage_service
 from app.agent.chat.citations import CitationTagStripper, resolve_turn_sources
 from app.agent.chat.grounding import verify_grounding
@@ -71,12 +71,14 @@ def _clean_widget(raw: dict) -> dict | None:
     return widget
 
 
-def _estimated_tokens(turn: dict, answer: str) -> tuple[int, int]:
-    """厂商没返回真实用量时的本地估算：(输入 token, 输出 token)。"""
+def _estimated_tokens(
+    messages: list[dict], answer: str, tools: list[dict] | None = None
+) -> tuple[int, int]:
+    """厂商没返回真实用量时的本地估算：(输入 token, 输出 token)，输入含工具定义。"""
     from app.agent.chat import context_budget
 
     try:
-        prompt = context_budget.estimate_messages(turn.get("messages") or [])
+        prompt = context_budget.estimate_request(messages, tools)
     except Exception:
         prompt = 0
     return prompt, context_budget.estimate_text(answer)
@@ -149,9 +151,11 @@ async def stream_turn(
         # 前端拿到 turn_id 后才能调停止接口
         yield sse("start", {"id": record_id, "session_id": turn["session_id"]})
 
+        specs: list[dict] = []
         if tool_names:
             specs = registry.openai_tools(tool_names)
-            messages = turn["messages"]
+            base_messages = turn["messages"]
+            messages = base_messages
             if use_schedule_tools:
                 messages = service.with_schedule_tools(messages)
             if use_knowledge_tools:
@@ -188,14 +192,25 @@ async def stream_turn(
                 messages = with_widget_tools(messages)
 
             # 工具循环里每次发送前复核预算：剪早先的超大工具输出，
-            # 压缩全量只在准备阶段做过，循环内不重复压缩（避免中途改写历史）
+            # 压缩全量只在准备阶段做过，循环内不重复压缩（避免中途改写历史）。
+            # 工具定义也进请求体，必须一起计入，否则判定永远偏松。
             def before_round(current: list[dict]) -> list[dict]:
-                from app.agent.chat import context_budget
-
-                if not context_budget.is_over_budget(current):
+                if not context_budget.is_over_budget(current, specs):
                     return current
                 pruned = context_budget.prune_tool_outputs(current)
                 return pruned
+
+            # 登记本轮请求的原始估算：工具定义与运行时追加的工具提示不在落库快照里，
+            # 单独记下来，用量面板才能把明细补齐到真实口径。
+            tracer.set_prompt_estimate(
+                context_budget.estimate_request(messages, specs),
+                context_budget.estimate_tools(specs),
+                max(
+                    0,
+                    context_budget.estimate_messages(messages)
+                    - context_budget.estimate_messages(base_messages),
+                ),
+            )
 
             is_factual = (
                 use_knowledge_tools
@@ -292,6 +307,11 @@ async def stream_turn(
                     widgets.append(clean)
                     yield sse("ui_widget", clean)
         else:
+            # 非工具路径：厂商给了真实用量就补进 trace（否则退回估算）。
+            # 发送前先登记原始估算，读完再取用量，供 token 校准与用量面板配对。
+            tracer.set_prompt_estimate(
+                context_budget.estimate_request(turn.get("messages") or [])
+            )
             async for piece in service.stream_answer(turn):
                 if active_turns.is_cancelled(record_id):
                     cancelled = True
@@ -299,6 +319,9 @@ async def stream_turn(
                 tracer.mark_first_token()
                 pieces.append(piece)
                 yield sse("token", {"text": piece})
+            plain_usage = turn.get("plain_usage")
+            if plain_usage:
+                tracer.add_usage(plain_usage, source="api")
 
         # 只有正常跑完才写库；用户停止或断开时不保存半截回答
         if not cancelled:
@@ -366,7 +389,9 @@ async def stream_turn(
 
             # 厂商没返回真实用量时退回本地估算；口径写进 usage_source，前端可区分
             if tracer.finish()["usage_source"] == "estimated":
-                prompt_tokens, completion_tokens = _estimated_tokens(turn, answer)
+                prompt_tokens, completion_tokens = _estimated_tokens(
+                    turn.get("messages") or [], answer, specs
+                )
                 tracer.set_estimated_tokens(prompt_tokens, completion_tokens)
             # 本轮外部资料命中的注入告警写进 trace（无命中时字段为 false / []）
             tracer.record_injection_findings(security.take_turn_findings())

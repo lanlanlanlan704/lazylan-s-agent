@@ -15,6 +15,7 @@ from app.agent.ui import service as widget_service
 SCHEDULE_TOOL_NAMES = [
     "schedule_list_courses",
     "schedule_query",
+    "schedule_my_teaching",
     "schedule_add_entry",
     "schedule_auto_plan",
     "schedule_export_excel",
@@ -155,21 +156,74 @@ def schedule_query(
     """查询课表，可按教师、星期（1=周一 … 7=周日）、课程名过滤，参数留空表示不限。
 
     用户问"周三有什么课""张老师的课在哪"时使用。
+    教师账号不传教师、不传课程时，默认只查自己的课表；要找别人的课必须显式传教师名或课程名。
     """
+    role = current_role()
+    # 教师问"我的课表"时不能退化成全校课表：不传参数就按登录工号过滤
+    self_only = False
+    if role == "teacher" and not (teacher or course):
+        teacher = current_username()
+        self_only = True
+        if not teacher:
+            raise ToolError("当前没有用户上下文，无法识别你的工号")
+
     result = service.query_timetable(
         teacher=teacher or None,
         weekday=weekday or None,
         course=course or None,
     )
     if result["total"] == 0:
+        if self_only:
+            raise ToolError("你的名下没有查到排课记录，可能是教务处还没有为你排课")
         raise ToolError("没有查到符合条件的排课记录，可能这位教师还没有排课")
     # 顺带产出课表网格卡片；构建失败只是没有卡片，不影响原有返回文本
+    if self_only:
+        title = "我的课表"
+    elif not (teacher or course):
+        title = "课表"
+    else:
+        title = f"{course or teacher} 课表"
     widget = widget_service.timetable_widget(
         result["days"],
-        title="课表" if not (teacher or course) else f"{course or teacher} 课表",
+        title=title,
         total=result["total"],
     )
     return widget_service.attach(result, widget)
+
+
+@tool
+def schedule_my_teaching() -> dict:
+    """查"我的任教课程"：当前登录教师任教的课程、上课时段、选课人数与课表周视图。
+
+    教师问"我的课表""我教哪些课""我什么时候上课"时使用，不需要报工号。
+    只有教师账号可以调用；名下没有课程时返回空清单与说明，不报错。
+    """
+    _require_role({"teacher"}, "查看任教课程")
+    username = current_username()
+    if not username:
+        raise ToolError("当前没有用户上下文，无法识别你的工号")
+
+    result = service.teacher_timetable(username)
+    if result["total"] == 0:
+        return {
+            "summary": "你的名下还没有任课课程，可能是教务处还没有为你排课",
+            **result,
+        }
+    name = result["teacher"].get("name") or username
+    slots = sum(len(item["slots"]) for item in result["items"])
+    widget = widget_service.timetable_widget(
+        result["days"],
+        title="我的课程",
+        total=result["total"],
+        footer=f"任教 {result['total']} 门，共 {slots} 个上课时段",
+    )
+    return widget_service.attach(
+        {
+            "summary": f"你名下共 {result['total']} 门任课课程、{slots} 个上课时段（{name}）",
+            **result,
+        },
+        widget,
+    )
 
 
 @tool
@@ -284,6 +338,18 @@ def schedule_export_excel(teacher: str = "", mine: bool = False) -> dict:
 
     role = current_role()
     use_mine = mine or (not teacher and role in {"student", "teacher"})
+    # 导出前先确认名下有课：空表导出来只会得到一份没有任何条目的文件，
+    # 还容易被说成"已为您导出"，与页面显示的"没有课程"相互矛盾。
+    if use_mine:
+        if role == "teacher":
+            if service.teacher_courses(current_username() or "")["total"] == 0:
+                raise ToolError("你的名下还没有任课课程，导出的课表会是空的，暂不导出")
+        elif role == "student":
+            try:
+                if not service.my_courses(current_username() or "")["items"]:
+                    raise ToolError("你还没有选课，导出的课表会是空的，暂不导出")
+            except service.EnrollError as exc:
+                raise ToolError(exc.message) from exc
     try:
         info = service.export_excel(
             user_id,

@@ -1,10 +1,14 @@
 # 上下文用量：无状态回源计算，供前端用量圆圈展示。
 # 内存缓存只作加速；未命中、服务重启、多进程或切换历史会话时都能算出正确值。
+#
+# 口径尽量贴近真实：有最近一轮厂商回传的 prompt_tokens 时，以它为锚点，
+# 把本地估算的三段明细按同一比例换算到真实口径；没有真实样本时退回
+# 按模型校准系数换算的估算值（前端会显示"≈"）。
 
 import json
 import logging
 
-from app.agent.chat import checkpoints, context_budget, store
+from app.agent.chat import checkpoints, context_budget, store, token_calibration
 from app.agent.config import context_compact_threshold, context_window_tokens
 
 logger = logging.getLogger(__name__)
@@ -82,13 +86,54 @@ def _pending_question_tokens(session_id: str) -> int:
     return context_budget.estimate_text(record.get("user_message") or "")
 
 
+def _anchor(session_id: str) -> tuple[float, int, bool] | None:
+    """最近一轮给出的换算比：(换算比, 工具开销估算, 是否仅估算)。
+
+    优先用同一轮 trace 里配对的"真实 prompt / 原始估算"，这样连工具定义、
+    本轮提示都一并折进比例，此时是本次会话确凿的真值锚点（estimated=False）；
+    最近一轮只有估算（或没有配对样本）时退回按模型的校准系数（estimated=True），
+    但工具开销仍取该轮 trace 里登记的估算，避免系统段漏算工具定义。
+    返回 None 表示会话还没有任何完成轮次的 trace。
+    """
+    rows = store.trace_rows(session_id=session_id, limit=1)
+    if not rows:
+        return None
+    trace_data = rows[0].get("trace") or {}
+    # 工具定义 + 运行时追加的工具提示都不在落库快照里，单独补齐
+    tools = int(trace_data.get("tools_estimate_tokens") or 0)
+    tools += int(trace_data.get("hints_estimate_tokens") or 0)
+    real = int(trace_data.get("first_prompt_tokens") or trace_data.get("prompt_tokens") or 0)
+    base = int(trace_data.get("prompt_estimate_tokens") or 0)
+    if (
+        trace_data.get("usage_source") == "api"
+        and real > 0
+        and base >= token_calibration.MIN_SAMPLE_TOKENS
+    ):
+        return real / base, tools, False
+    return token_calibration.factor(trace_data.get("model")), tools, True
+
+
+def _scale(parts: dict[str, int], ratio: float) -> dict[str, int]:
+    """三段按同一比例换算成真实口径；取整误差补在最大的一段上，保证总和一致。"""
+    scaled = {key: int(round(value * ratio)) for key, value in parts.items()}
+    raw_total = sum(parts.values())
+    target = int(round(raw_total * ratio))
+    diff = target - sum(scaled.values())
+    if diff and scaled:
+        biggest = max(scaled, key=scaled.get)
+        scaled[biggest] = max(0, scaled[biggest] + diff)
+    return scaled
+
+
 def usage(session_id: str, user: dict | None = None) -> dict:
     """计算指定会话当前上下文的用量。
 
     统计口径：summary（热摘要）+ history（检查点之后、尚未被压缩的问答原文，
-    含最新回答）+ system_and_tools（系统提示词、身份、用户记忆、知识库与工具开销）。
+    含最新回答）+ system_and_tools（系统提示词、身份、用户记忆、知识库与工具定义）。
     三段严格相加等于 used_tokens。已被压缩的历史不再按原文计入，只通过热摘要体现。
     会话还没有消息时返回空对话的真实基线。
+    有最近一轮真实 prompt 用量时按它换算（estimated=False），否则按模型校准
+    系数估算（estimated=True，前端显示"≈"）。
     """
     cached = _cache.get(session_id)
     if cached is not None:
@@ -106,18 +151,29 @@ def usage(session_id: str, user: dict | None = None) -> dict:
     history_tokens = _history_tokens(session_id, checkpoint)
     history_tokens += _pending_question_tokens(session_id)
 
-    used = summary_tokens + history_tokens + system_tokens
+    anchor = _anchor(session_id)
+    if anchor is not None:
+        ratio, tools_tokens, estimated = anchor
+    else:
+        ratio, tools_tokens = token_calibration.factor(), 0
+        estimated = True
+    # 工具定义不在落库快照里，单独加上后一起按比例换算
+    system_tokens += tools_tokens
+
+    parts = {
+        "summary": summary_tokens,
+        "history": history_tokens,
+        "system_and_tools": system_tokens,
+    }
+    scaled = _scale(parts, ratio)
+    used = sum(scaled.values())
     result = {
         "used_tokens": used,
         "threshold_tokens": context_compact_threshold(),
         "window_tokens": context_window_tokens(),
-        "breakdown": {
-            "summary": summary_tokens,
-            "history": history_tokens,
-            "system_and_tools": system_tokens,
-        },
+        "breakdown": scaled,
         "compressed_at": checkpoint["created_at"] if checkpoint else None,
-        "estimated": True,
+        "estimated": estimated,
     }
     _cache[session_id] = result
     return dict(result)
@@ -143,6 +199,7 @@ def last_turn_usage(session_id: str) -> dict | None:
         "prompt_tokens": trace.get("prompt_tokens") or 0,
         "completion_tokens": trace.get("completion_tokens") or 0,
         "total_tokens": trace.get("total_tokens") or 0,
+        "first_prompt_tokens": trace.get("first_prompt_tokens") or 0,
         "usage_source": trace.get("usage_source") or "estimated",
     }
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-12",
+  "updated_at": "2026-12-14",
   "note": "端到端评测集：每条用例带「期望行为」和一份离线桩（stub），离线跑时用 stub 模拟模型的选择与表述；接真实模型时传入 runner 覆盖。expect 字段含义见 eval_e2e.py 的 score_case。",
   "cases": [
     {
@@ -258,9 +258,32 @@
         "tool_calls": [
           {"name": "schedule_query", "arguments": {"weekday": 3}, "ok": true}
         ],
-        "answer": "周三第 1-2 节有数据库原理（B2-101），第 3-4 节有数据结构（A1-205）。",
+        "answer": "周三第 3-4 节有数据结构（A1-205）。",
         "refused": false,
         "usage": {"prompt_tokens": 1180, "completion_tokens": 46, "total_tokens": 1226},
+        "ttft_ms": 700,
+        "duration_ms": 2100
+      }
+    },
+    {
+      "id": "schedule-ok-my-teaching-teacher",
+      "kind": "schedule",
+      "role": "teacher",
+      "question": "我教哪些课",
+      "expect": {
+        "expect_tools": ["schedule_my_teaching"],
+        "forbid_tools": ["schedule_query", "schedule_auto_plan"],
+        "require_terms": ["数据结构"],
+        "forbid_terms": [],
+        "min_answer_chars": 6
+      },
+      "stub": {
+        "tool_calls": [
+          {"name": "schedule_my_teaching", "arguments": {}, "ok": true}
+        ],
+        "answer": "你名下任教 1 门课程：数据结构，周一第 1-2 节、周三第 3-4 节，教室 A1-205。",
+        "refused": false,
+        "usage": {"prompt_tokens": 1180, "completion_tokens": 52, "total_tokens": 1232},
         "ttft_ms": 700,
         "duration_ms": 2100
       }

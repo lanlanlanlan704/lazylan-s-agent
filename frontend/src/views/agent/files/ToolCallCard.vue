@@ -39,6 +39,7 @@ const LABELS = {
   // 排课与选课
   schedule_list_courses: '查看课程',
   schedule_query: '查询课表',
+  schedule_my_teaching: '我的任教课程',
   schedule_add_entry: '新增排课',
   schedule_auto_plan: '自动排课',
   schedule_export_excel: '导出课表',

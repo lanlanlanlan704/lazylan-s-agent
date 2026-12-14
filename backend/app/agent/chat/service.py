@@ -38,13 +38,22 @@ def _history_messages(records: list[dict]) -> list[dict]:
     return messages
 
 
-async def fit_budget(user: dict, session_id: str, question: str, messages: list[dict]) -> list[dict]:
-    """超过软阈值时先剪枝，仍超则压缩并重组；返回最终要发送的消息。"""
-    if not context_budget.is_over_budget(messages):
+async def fit_budget(
+    user: dict,
+    session_id: str,
+    question: str,
+    messages: list[dict],
+    tools: list[dict] | None = None,
+) -> list[dict]:
+    """超过软阈值时先剪枝，仍超则压缩并重组；返回最终要发送的消息。
+
+    tools 是本轮会随请求发送的工具定义：它同样占 prompt，判定必须一并计入。
+    """
+    if not context_budget.is_over_budget(messages, tools):
         return messages
 
     pruned = context_budget.prune_tool_outputs(messages)
-    if not context_budget.is_over_budget(pruned):
+    if not context_budget.is_over_budget(pruned, tools):
         return pruned
 
     if not llm.is_llm_configured():
@@ -187,6 +196,8 @@ SCHEDULE_TOOL_HINT = (
     "本轮已接入排课工具（schedule_* 系列）。涉及课表查询、排课、调课、导出课表、"
     "学生名单、选课意愿、课程容量的提问，请直接调用这些工具取真实数据后再回答；"
     "不要以「知识库里没有排课规则」为由拒绝，也不要引用联网搜索到的其他学校的排课通知。"
+    "教师问「我的课表 / 我的课程 / 我教哪些课」时调 schedule_my_teaching；"
+    "教师账号的 schedule_query 不传教师参数时只查自己的课，不要把其他教师的课说成是当前教师的课。"
     "学生按意愿选课时：先调 schedule_list_courses 拿到全部课程（含学分、余量、上课时段、"
     "与已选课程的冲突），把它和自己的说法（想上的方向、要避开的哪天/哪个时段、想凑多少学分）"
     "放在一起判断，逐门说明为什么推荐、为什么排除；学生确认后用 "
@@ -477,6 +488,7 @@ async def prepare_turn(
     title: str | None = None,
     ui_context=None,
     replace_record_id: int | None = None,
+    tools: list[dict] | None = None,
 ) -> dict:
     """准备一轮对话：定位会话、查知识库、必要时联网搜索、拼上下文、先落库。
 
@@ -487,6 +499,7 @@ async def prepare_turn(
     只拼进本轮请求的 user 消息前面，不写进落库的 user_message，历史轮次不会累积旧状态。
     replace_record_id 原地替换某一轮（重新发送 / 重新编辑后发送）：
     拼上下文用替换后的历史，落库前删掉该轮及之后的所有轮次。
+    tools 是本轮会挂载的工具定义：预算判定把它一起计入，避免估算偏松。
     返回本轮需要的全部信息（会话、记录、消息、依据）。
     """
     session_id = _resolve_session(user, session_id, title if title is not None else question)
@@ -561,7 +574,7 @@ async def prepare_turn(
         ui_state=render_ui_state(ui_context),
         knowledge_presearched=allow_knowledge and not images,
     )
-    messages = await fit_budget(user, session_id, question, messages)
+    messages = await fit_budget(user, session_id, question, messages, tools)
 
     # 原地替换：上下文已组装完（用的是截断后的历史），落库前删掉旧轮次。
     # 删除失败时整轮抛出，旧对话仍在（删除是事务性的）。
@@ -623,10 +636,17 @@ async def prepare_turn(
 
 
 async def stream_answer(turn: dict):
-    """流式回答，逐段产出文字；带图片时走视觉模型。"""
+    """流式回答，逐段产出文字；带图片时走视觉模型。
+
+    厂商回传的真实用量写进 turn["plain_usage"]（非工具路径的唯一一次模型调用），
+    由流式层补进 trace，让用量面板与 token 校准也有真值可用；
+    拿不到时保持 None，上层照旧退回本地估算。
+    """
     if turn.get("images"):
-        async for piece in vision_service.stream_answer(turn["messages"]):
-            yield piece
+        with llm.begin_usage_capture() as sank:
+            async for piece in vision_service.stream_answer(turn["messages"]):
+                yield piece
+        turn["plain_usage"] = sank[-1] if sank else None
         return
 
     if llm.is_llm_configured():
@@ -637,10 +657,12 @@ async def stream_answer(turn: dict):
         )
         llm.set_turn_temperature(temp)
         try:
-            async for piece in llm.stream_chat_completion(turn["messages"]):
-                yield piece
+            with llm.begin_usage_capture() as sank:
+                async for piece in llm.stream_chat_completion(turn["messages"]):
+                    yield piece
         finally:
             llm.set_turn_temperature(None)
+        turn["plain_usage"] = sank[-1] if sank else None
     else:
         yield _fallback_answer(turn["docs"])
 

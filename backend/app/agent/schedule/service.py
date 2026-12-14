@@ -292,6 +292,34 @@ def build_my_workbook(username: str, role: str) -> bytes:
     raise EnrollError("只有学生或教师可以导出自己的课表")
 
 
+def teacher_timetable(teacher_id: str) -> dict:
+    """教师「我的课表」：任课课程的周视图、课程列表与排课次数。
+
+    与个人空间「我的课程」同一口径（`teacher_courses`），只是把每门课的
+    上课时段摊平成按星期分组，供对话里的课表卡片与模型阅读。
+    """
+    data = teacher_courses(teacher_id)
+    entries = [
+        {
+            "course_name": item["name"],
+            "teacher": data["teacher"].get("name") or teacher_id,
+            "weekday": entry["weekday"],
+            "start_period": entry["start_period"],
+            "end_period": entry["end_period"],
+            "room": entry["room"],
+        }
+        for item in data["items"]
+        for entry in item["entries"]
+    ]
+    return {
+        "teacher": data["teacher"],
+        "items": data["items"],
+        "days": _group_days(entries),
+        "total": data["total"],
+        "entry_count": len(entries),
+    }
+
+
 def export_excel(
     user_id: str,
     teacher: str | None = None,

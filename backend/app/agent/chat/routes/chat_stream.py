@@ -141,6 +141,8 @@ async def chat_stream(req: ChatRequest, user: dict = Depends(current_user)):
         ui_context=ui_context,
         # 原地替换：删掉这一轮及之后的旧轮次，本轮作为新的末轮（重新发送 / 重新编辑后发送）
         replace_record_id=req.replace_record_id,
+        # 本轮会挂的工具定义同样占 prompt，预算判定要算进去
+        tools=registry.openai_tools(tool_names) if tool_names else None,
     )
     # 本轮组装完成，用量已变化：清掉该会话的用量缓存
     usage_service.invalidate(turn["session_id"])
