@@ -60,7 +60,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="智慧浙科 · 办公 Agent 系统", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="办公 Agent 系统", version="0.1.0", lifespan=lifespan)
 
 # 挂载认证与办公 Agent 模块路由
 app.include_router(auth_router)

@@ -4,7 +4,7 @@ import asyncio
 import concurrent.futures
 import logging
 
-from app.agent import security
+from app.agent import config, security
 from app.agent.documents.registry import ToolError, register_turn_source, tool
 from app.agent.search import relevance
 from app.agent.search import service as search_service
@@ -18,7 +18,7 @@ SEARCH_TOOL_HINT = (
     "当本地知识库未命中（或需要最新的校内公开通知、网页信息）时可调用 search_web 检索。\n"
     "- 严格判定命中：网页标题相关但摘要/正文未直接写出用户问的具体答案（如具体时间、电话、数据、地址）的，"
     "一律不算命中，禁止采纳并必须填写 `[[CITE:NONE]]`。\n"
-    "- 仅在摘要直接回答了问题且与浙江科技大学直接相关时，才在最后一行附上对应编号（如 `[[CITE:W1]]`）。"
+    f"- 仅在摘要直接回答了问题且与{config.school_name()}直接相关时，才在最后一行附上对应编号（如 `[[CITE:W1]]`）。"
 )
 
 
@@ -47,10 +47,10 @@ def _run_async(coro_factory):
 
 @tool
 def search_web(query: str) -> dict:
-    """联网检索浙江科技大学相关公开网页信息。
+    """联网检索本校相关公开网页信息。
 
     何时使用：当 search_knowledge 未命中校内资料、或用户询问需要联网查证的校内公开通知/开放时间等信息时调用。
-    构造 query 时建议带出“浙江科技大学”及核心关键词；普通闲聊、排课、天气不要调用本工具。
+    构造 query 时建议带出学校名称及核心关键词；普通闲聊、排课、天气不要调用本工具。
     """
     if not search_service.is_enabled():
         raise ToolError("联网搜索未开启或未配置模型密钥")
@@ -87,7 +87,7 @@ def search_web(query: str) -> dict:
         "注意：网页标题沾边但摘要未直接写出问题答案的不算命中。"
         "请逐字核对摘要是否直接回答了问题，严禁补充原文没有的时间、电话或数据；若未直接回答请勿采纳并附 [[CITE:NONE]]。"
         if results
-        else "未找到与浙江科技大学直接相关的网页结果。请不要引用其它学校信息或自行编造，"
+        else f"未找到与{config.school_name()}直接相关的网页结果。请不要引用其它学校信息或自行编造，"
         "如无其他可靠依据请说明未查到并在最后一行附上 [[CITE:NONE]]。"
     )
     if any(item.get("injection_suspected") for item in results):

@@ -21,7 +21,7 @@ def admission(
     major: str = Query("", description="专业名，如 计算机科学与技术"),
     user: dict | None = Depends(current_user),
 ):
-    """浙江科技大学近年各省录取分数线（仅游客可查）。
+    """本校近年各省录取分数线（仅游客可查）。
 
     不传 major 只返回院校最低分；传了则返回该专业的分专业记录。
     """

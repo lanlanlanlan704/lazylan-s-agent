@@ -61,7 +61,7 @@ def _parse_sse(text: str) -> list[tuple[str, dict]]:
 
 def test_verify_grounding_passes_matching_evidence_and_format_variants():
     evidence = [
-        "小和山校区楼宇代码\nABB 机器人实验室位于 C1 教学楼 442 房间，开放时间 8:00-22:00，专业实践报告需 8000 字以上，修业年限三年。"
+        "校区楼宇代码\nABB 机器人实验室位于 C1 教学楼 442 房间，开放时间 8:00-22:00，专业实践报告需 8000 字以上，修业年限三年。"
     ]
     res = grounding.verify_grounding(
         "ABB 机器人实验室在 C1-442，08:00 开放，报告需 8000 字，学制 3 年。",

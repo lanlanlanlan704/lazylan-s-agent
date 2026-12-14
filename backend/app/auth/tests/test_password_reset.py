@@ -171,7 +171,7 @@ def test_reset_password_revokes_old_sessions(client):
     """重置密码后，该账号之前签发的 access / refresh token 全部作废。"""
     data = _register(client)
     old_token = data["token"]
-    old_refresh = client.cookies.get("zust_refresh")
+    old_refresh = client.cookies.get("campus_refresh")
     assert old_token and old_refresh
 
     assert _reset(client, password=NEW_PASSWORD)["code"] == 0
@@ -180,5 +180,5 @@ def test_reset_password_revokes_old_sessions(client):
     assert me.json()["code"] == 1002
 
     # 浏览器里遗留的旧 refresh Cookie 也换不到新 token
-    client.cookies.set("zust_refresh", old_refresh)
+    client.cookies.set("campus_refresh", old_refresh)
     assert client.post("/api/v1/auth/refresh").json()["code"] == 1002

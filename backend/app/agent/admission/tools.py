@@ -1,5 +1,6 @@
 # 录取分数工具：供模型调用，只查本地数据文件。
 
+from app.agent import config
 from app.agent.admission import service
 from app.agent.documents.registry import ToolError, tool
 from app.agent.ui import service as widget_service
@@ -8,7 +9,7 @@ from app.agent.ui import service as widget_service
 ADMISSION_TOOL_NAMES = ["admission_scores"]
 
 ADMISSION_TOOL_HINT = (
-    "本轮已接入录取分数工具 admission_scores。用户问浙江科技大学的录取分数、分数线、"
+    f"本轮已接入录取分数工具 admission_scores。用户问{config.school_name()}的录取分数、分数线、"
     "招生分数时，先确认是哪个省份：用户没说地区就先问一句「你是哪个地区的？」，"
     "不要猜、也不要用 IP 推断；拿到省份后再调用工具取真实数据。"
     "用户回「浙江省」「我是浙江的」这类话也算给了地区，直接按该省查，不要再重复追问。"
@@ -22,7 +23,7 @@ ADMISSION_TOOL_HINT = (
 
 @tool
 def admission_scores(province: str = "", year: int = 0, major: str = "") -> dict:
-    """查询浙江科技大学近年各省录取分数线（院校最低分，也可查分专业）。
+    """查询本校近年各省录取分数线（院校最低分，也可查分专业）。
 
     province 传省份简称，如「浙江」「河南」；留空返回所有已收录省份。
     year 传年份如 2024；留空返回该省全部年份。

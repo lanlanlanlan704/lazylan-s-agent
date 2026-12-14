@@ -628,7 +628,7 @@ function handleEnter(e) {
           :checked="useTemplate"
           @change="emit('update:useTemplate', $event.target.checked)"
         />
-        套用浙科大模板
+        套用学校模板
       </label>
       <button class="close-btn" title="退出生成模式" @click="emit('clear-draft')">✕</button>
     </div>

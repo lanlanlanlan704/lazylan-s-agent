@@ -348,13 +348,13 @@ def test_generate_includes_knowledge_base(monkeypatch):
         lambda question, role=None, department_id=None, user_grade=None: [
             {
                 "doc_id": "doc-004",
-                "title": "西和十三栋研究生宿舍信息",
+                "title": "十三栋研究生宿舍信息",
                 "content": "2026 级计算机系研究生男生住在六楼。",
             }
         ],
     )
 
-    _run(_collect("写一份西和十三栋宿舍通知"))
+    _run(_collect("写一份十三栋宿舍通知"))
 
     systems = [item["content"] for item in captured["messages"] if item["role"] == "system"]
     assert any("知识库内容" in text and "六楼" in text for text in systems)
@@ -372,7 +372,7 @@ def test_generate_pptx_also_includes_knowledge(monkeypatch):
         return [
             event
             async for event in service.generate(
-                USER, "做一份西和十三栋宿舍的PPT", output_type="pptx"
+                USER, "做一份十三栋宿舍的PPT", output_type="pptx"
             )
         ]
 
@@ -383,7 +383,7 @@ def test_generate_pptx_also_includes_knowledge(monkeypatch):
         lambda question, role=None, department_id=None, user_grade=None: [
             {
                 "doc_id": "doc-004",
-                "title": "西和十三栋研究生宿舍信息",
+                "title": "十三栋研究生宿舍信息",
                 "content": "2026 级计算机系研究生男生住在六楼，门禁刷一卡通。",
             }
         ],

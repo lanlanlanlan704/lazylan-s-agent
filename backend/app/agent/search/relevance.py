@@ -1,20 +1,20 @@
-# 联网结果的相关性过滤：只保留与浙江科技大学且与当前问题相关的条目。
+# 联网结果的相关性过滤：只保留与本校且与当前问题相关的条目。
 # 不做过滤时，"图书馆几点关门"会搜回宁波、北京的图书馆时间，或凑出无关校内新闻污染依据。
 
 import logging
 import re
 
+from app.agent import config
+
 logger = logging.getLogger(__name__)
 
-# 校名/校区的多种写法；命中任一即视为校内相关
-SCHOOL_MARKERS = (
-    "浙江科技大学",
-    "浙江科技学院",
-    "浙科大",
-    "zust",
-    "小和山",
-    "安吉校区",
-)
+
+def school_markers() -> tuple[str, ...]:
+    """本校关键词：校名 + 校区名，命中任一即视为校内相关。
+
+    每次调用时读取配置，部署到不同学校只需改 APP_SCHOOL_NAME / APP_CAMPUS_NAME。
+    """
+    return tuple({config.school_name(), config.campus_name()})
 
 # 明显是其它城市的公共机构页面，且不含本校关键词时直接丢弃
 OTHER_CITY_MARKERS = (
@@ -72,7 +72,7 @@ def _topic_tokens(question: str) -> list[str]:
     cleaned = (question or "").strip()
     if not cleaned:
         return []
-    for marker in SCHOOL_MARKERS:
+    for marker in school_markers():
         cleaned = re.sub(re.escape(marker), " ", cleaned, flags=re.IGNORECASE)
 
     tokens: list[str] = []
@@ -108,16 +108,16 @@ def _matches_topic(text: str, tokens: list[str]) -> bool:
 
 
 def is_relevant(item: dict, question: str = "") -> bool:
-    """判断一条搜索结果是否可以作为浙科相关的依据。
+    """判断一条搜索结果是否可以作为本校相关的依据。
 
     规则（宁可少留不可错留）：
     1. 命中其它城市机构且不含本校关键词 → 不相关；
     2. 文本里必须命中校名/校区关键词；
     3. 当问题可提取出主题实词时，结果标题/摘要必须至少命中其中一个主题词，
-       防止"浙江科技大学运动会新闻"污染宿舍/制度等无关提问的依据。
+       防止"学校运动会新闻"污染宿舍/制度等无关提问的依据。
     """
     text = _text_of(item)
-    has_school = any(marker.lower() in text for marker in SCHOOL_MARKERS)
+    has_school = any(marker.lower() in text for marker in school_markers())
 
     if any(marker.lower() in text for marker in OTHER_CITY_MARKERS) and not has_school:
         return False

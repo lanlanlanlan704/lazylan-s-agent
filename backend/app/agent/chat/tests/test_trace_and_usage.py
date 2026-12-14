@@ -409,7 +409,7 @@ def test_stream_turn_done_trace_uses_api_usage(monkeypatch):
 
 def test_stream_turn_falls_back_to_estimated_usage(monkeypatch):
     async def fake_run_turn(messages, tools=None, cancel=None, before_round=None):
-        yield {"event": "token", "data": {"text": "你好，我是浙科办公助手。"}}
+        yield {"event": "token", "data": {"text": "你好，我是校园办公助手。"}}
 
     events, saved = _run_stream(monkeypatch, _turn(), fake_run_turn)
     done = next(data for name, data in events if name == "done")

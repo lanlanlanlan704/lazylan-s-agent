@@ -153,7 +153,7 @@ def test_vector_search_filters_restricted_docs_by_role(monkeypatch):
     """向量检索同样按角色过滤：游客拿不到宿舍内部信息。"""
     _patch_fake(monkeypatch)
     store.rebuild(seed.build_rows(), 4)
-    question = "西和十三栋宿舍"
+    question = "十三栋宿舍"
 
     assert any(
         doc["doc_id"] == "doc-004" for doc in service.search(question, role="student")

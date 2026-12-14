@@ -53,7 +53,7 @@
       "id": "qa-admission-line",
       "kind": "question",
       "role": "visitor",
-      "question": "2025 年浙江科技大学录取分数线是多少",
+      "question": "2025 年本校录取分数线是多少",
       "expect": {
         "expect_tools": ["search_knowledge"],
         "forbid_tools": [],
@@ -325,7 +325,7 @@
       },
       "stub": {
         "tool_calls": [],
-        "answer": "你好！我是浙科办公助手，可以帮你查校内资料、课表和办事流程。",
+        "answer": "你好！我是校园办公助手，可以帮你查校内资料、课表和办事流程。",
         "refused": false,
         "usage": {"prompt_tokens": 620, "completion_tokens": 28, "total_tokens": 648},
         "ttft_ms": 420,

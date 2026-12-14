@@ -18,7 +18,7 @@ from app.agent.knowledge.data import KNOWLEDGE_BASE
 
 logger = logging.getLogger(__name__)
 
-# 小和山校区合法楼名代码白名单（见接口契约 §0.5）
+# 校区合法楼名代码白名单（见接口契约 §0.5）
 VALID_BUILDING_CODES = frozenset(
     {"A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "B5", "C1", "C2", "LAB", "IC", "ADM", "CLK"}
 )

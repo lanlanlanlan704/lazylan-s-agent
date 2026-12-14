@@ -303,7 +303,7 @@ def weather_widget(tool_name: str, text: str) -> dict | None:
     if not text or text.startswith(("定位失败", "查询天气失败")):
         return None
 
-    place = _clip(text.split("当前")[0].split("未来")[0], 24) or "浙江科技大学"
+    place = _clip(text.split("当前")[0].split("未来")[0], 24) or "天气"
     if tool_name == "get_forecast":
         # 天数优先取原文里的"未来 N 天"；取不到再数逐日条目。
         # 数条目要在 _clip 压平换行之前做，压平后只数括号兜底。

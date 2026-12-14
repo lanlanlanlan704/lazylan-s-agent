@@ -120,10 +120,10 @@ function handleKeyup(e) {
 
     <div class="login-card">
       <div class="brand">
-        <div class="brand-icon">浙</div>
+        <div class="brand-icon">办</div>
         <div class="brand-text">
-          <h1>智慧浙科 · 办公 Agent</h1>
-          <p>ZUST Smart Campus Office Agent</p>
+          <h1>办公 Agent</h1>
+          <p>Campus Office Agent</p>
         </div>
       </div>
 

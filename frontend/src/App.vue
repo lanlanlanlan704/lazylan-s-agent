@@ -163,7 +163,7 @@ async function handleLogout() {
     <header class="screen-header">
       <div class="header-left">
         <span class="logo-dot"></span>
-        <span class="title">智慧浙科 · 办公 Agent</span>
+        <span class="title">办公 Agent</span>
         <nav class="header-nav">
           <button
             v-for="item in navItems"

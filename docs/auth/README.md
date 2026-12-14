@@ -218,7 +218,7 @@ REFRESH_TOKEN_EXPIRE_SECONDS = 7 * 24 * 3600   # refresh：7 天
 - 7 天是"滑动过期"的窗口，每次刷新会重新从当前时刻计算。
 
 ```python
-REFRESH_COOKIE_NAME = "zust_refresh"
+REFRESH_COOKIE_NAME = "campus_refresh"
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 ```
 
@@ -666,7 +666,7 @@ def client():
   │  POST /api/v1/auth/login     │
   │ ───────────────────────────> │ authenticate()
   │                              │ create_session() → 数据库
-  │ <─────────────────────────── │ Set-Cookie: zust_refresh（HttpOnly）
+  │ <─────────────────────────── │ Set-Cookie: campus_refresh（HttpOnly）
   │   {token: access, user}      │
   │                              │
   │ access 存内存                │

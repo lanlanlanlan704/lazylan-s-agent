@@ -105,10 +105,10 @@ function handleKeyup(e) {
 
     <div class="login-card">
       <div class="brand">
-        <div class="brand-icon">浙</div>
+        <div class="brand-icon">办</div>
         <div class="brand-text">
           <h1>游客注册</h1>
-          <p>智慧浙科 · 办公 Agent</p>
+          <p>办公 Agent</p>
         </div>
       </div>
 

@@ -50,7 +50,7 @@ def test_login_returns_tokens_and_sets_refresh_cookie(client):
     assert body["data"]["user"]["username"] == "admin"
 
     set_cookie = resp.headers.get("set-cookie", "")
-    assert "zust_refresh=" in set_cookie
+    assert "campus_refresh=" in set_cookie
     assert "HttpOnly" in set_cookie or "httponly" in set_cookie.lower()
 
 
@@ -86,17 +86,17 @@ def test_me_with_invalid_token_returns_1002(client):
 
 def test_refresh_issues_new_access_token_and_rotates(client):
     _login(client)
-    old_refresh = client.cookies.get("zust_refresh")
+    old_refresh = client.cookies.get("campus_refresh")
 
     body = client.post("/api/v1/auth/refresh").json()
     assert body["code"] == 0
     assert body["data"]["token"]
 
-    new_refresh = client.cookies.get("zust_refresh")
+    new_refresh = client.cookies.get("campus_refresh")
     assert new_refresh and new_refresh != old_refresh
 
     # 旧的 refresh token 已失效（轮换后不可重放）
-    client.cookies.set("zust_refresh", old_refresh)
+    client.cookies.set("campus_refresh", old_refresh)
     assert client.post("/api/v1/auth/refresh").json()["code"] == 1002
 
 
@@ -106,29 +106,29 @@ def test_refresh_without_cookie_returns_1002(client):
 
 def test_logout_revokes_refresh_token(client):
     _login(client)
-    refresh = client.cookies.get("zust_refresh")
+    refresh = client.cookies.get("campus_refresh")
 
     body = client.post("/api/v1/auth/logout").json()
     assert body["code"] == 0
 
-    client.cookies.set("zust_refresh", refresh)
+    client.cookies.set("campus_refresh", refresh)
     assert client.post("/api/v1/auth/refresh").json()["code"] == 1002
 
 
 def test_session_survives_restart(client):
     # 换一个全新的客户端模拟“后端重启、浏览器保留 Cookie”
     _login(client)
-    refresh = client.cookies.get("zust_refresh")
+    refresh = client.cookies.get("campus_refresh")
 
     new_client = TestClient(app)
-    new_client.cookies.set("zust_refresh", refresh)
+    new_client.cookies.set("campus_refresh", refresh)
     assert new_client.post("/api/v1/auth/refresh").json()["code"] == 0
 
 
 def test_refresh_slides_expiry_window(client):
     # 滑动过期：临近过期时用一次，有效期应从当前时刻重新算满 7 天
     _login(client)
-    old_refresh = client.cookies.get("zust_refresh")
+    old_refresh = client.cookies.get("campus_refresh")
 
     with get_session() as db:
         db.query(RefreshToken).filter(
@@ -138,7 +138,7 @@ def test_refresh_slides_expiry_window(client):
 
     assert client.post("/api/v1/auth/refresh").json()["code"] == 0
 
-    new_refresh = client.cookies.get("zust_refresh")
+    new_refresh = client.cookies.get("campus_refresh")
     with get_session() as db:
         row = db.get(RefreshToken, store.hash_token(new_refresh))
         assert row is not None

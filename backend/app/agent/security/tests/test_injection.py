@@ -222,9 +222,9 @@ def test_search_tool_wraps_summary(monkeypatch):
     async def fake_search(query, original_question=None):
         return [
             {
-                "title": "浙江科技大学图书馆开放时间通知",
-                "url": "https://lib.zust.edu.cn/hours",
-                "summary": "小和山校区图书馆每天 8:00-22:00 开放。",
+                "title": "示例大学图书馆开放时间通知",
+                "url": "https://lib.example.edu.cn/hours",
+                "summary": "主校区图书馆每天 8:00-22:00 开放。",
                 "snippet": "",
                 "score": 2.5,
             }
@@ -232,11 +232,11 @@ def test_search_tool_wraps_summary(monkeypatch):
 
     monkeypatch.setattr(search_tools.search_service, "search_web", fake_search)
 
-    res = registry.execute("search_web", {"query": "浙江科技大学图书馆开放时间"})
+    res = registry.execute("search_web", {"query": "示例大学图书馆开放时间"})
 
     assert res["ok"] is True
     summary = res["results"][0]["summary"]
-    assert summary.startswith('<<<UNTRUSTED_DATA source="web:https://lib.zust.edu.cn/hours">>>')
+    assert summary.startswith('<<<UNTRUSTED_DATA source="web:https://lib.example.edu.cn/hours">>>')
     assert "8:00-22:00" in summary
 
 

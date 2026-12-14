@@ -224,11 +224,11 @@ def test_weather_handler_adds_card_without_changing_text(monkeypatch, tmp_path):
         "run_server_tool_sync",
         lambda script, name, args: {
             "ok": True,
-            "data": "浙江科技大学 当前晴，气温 20°C，湿度 60%，风速 8 km/h",
+            "data": "示例大学 当前晴，气温 20°C，湿度 60%，风速 8 km/h",
         },
     )
     result = handler(city="杭州")
-    assert result["data"].startswith("浙江科技大学 当前晴")
+    assert result["data"].startswith("示例大学 当前晴")
     assert result["widget"]["type"] == "kv_card"
 
 
@@ -250,14 +250,14 @@ def test_weather_handler_widget_error_is_swallowed(monkeypatch, tmp_path):
     from app.agent.mcp import client
 
     monkeypatch.setattr(
-        client, "run_server_tool_sync", lambda *a: {"ok": True, "data": "浙江科技大学 当前晴"}
+        client, "run_server_tool_sync", lambda *a: {"ok": True, "data": "示例大学 当前晴"}
     )
     monkeypatch.setattr(
         widget_service, "weather_widget", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
     )
     handler = client.make_tool_handler(tmp_path / "weather_server.py", "get_weather")
     result = handler(city="杭州")
-    assert result == {"ok": True, "data": "浙江科技大学 当前晴"}
+    assert result == {"ok": True, "data": "示例大学 当前晴"}
 
 
 # ---------------------------------------------------------------- 工具循环产出 ui_widget

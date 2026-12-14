@@ -1,5 +1,6 @@
 # 录取分数查询能力：不依赖 FastAPI，HTTP 路由和聊天工具共用。
 
+from app.agent import config
 from app.agent.admission import data
 
 
@@ -36,9 +37,9 @@ def _looks_like_region(text: str) -> bool:
 
 
 def query(province: str = "", year: int = 0, major: str = "") -> dict:
-    """查询浙江科技大学近年各省录取分数。
+    """查询本校近年各省录取分数。
 
-    用户问浙江科技大学录取分数、分数线、招生分数时使用。
+    用户问本校录取分数、分数线、招生分数时使用。
     province 传省份简称（如「浙江」「河南」）；留空返回全部已收录记录。
     year 传年份（如 2024）；留空返回该省全部年份。
     major 传专业名（如「计算机科学与技术」）；留空只返回院校级最低分。
@@ -80,7 +81,7 @@ def query(province: str = "", year: int = 0, major: str = "") -> dict:
     majors = sorted({r["major"] for r in scoped if r.get("major")})
 
     return {
-        "school": data.SCHOOL,
+        "school": config.school_name(),
         "disclaimer": data.DISCLAIMER,
         "updated_at": data.UPDATED_AT,
         "province": target or None,

@@ -11,7 +11,7 @@ def test_abb_lab_is_found():
 
 
 def test_building_codes_are_found():
-    docs = knowledge.search("小和山校区有哪些楼")
+    docs = knowledge.search("学校有哪些楼")
     assert any(doc["doc_id"] == "doc-001" for doc in docs)
 
 
@@ -26,7 +26,7 @@ def test_limit_restricts_results():
 
 def test_2026_admission_scores_are_found():
     """2026 年浙江分专业分数放在知识库里，问具体专业时要能命中。"""
-    docs = knowledge.search("2026 年浙江科技大学计算机科学与技术多少分")
+    docs = knowledge.search("2026 年本校计算机科学与技术多少分")
 
     assert any(doc["doc_id"] == "doc-003" for doc in docs)
     content = next(doc["content"] for doc in docs if doc["doc_id"] == "doc-003")
@@ -36,7 +36,7 @@ def test_2026_admission_scores_are_found():
 def test_dorm_info_is_restricted_to_campus(monkeypatch):
     """宿舍内部信息只对校内账号可见，游客和未识别身份都拿不到。"""
     monkeypatch.setenv("KNOWLEDGE_BACKEND", "keyword")
-    question = "西和十三栋宿舍研究生男生住几楼"
+    question = "十三栋宿舍研究生男生住几楼"
 
     campus = knowledge.search(question, role="student")
     assert any(doc["doc_id"] == "doc-004" for doc in campus)

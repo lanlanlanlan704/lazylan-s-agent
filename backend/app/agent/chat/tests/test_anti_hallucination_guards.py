@@ -51,7 +51,7 @@ def test_search_tool_empty_includes_notice(monkeypatch):
     monkeypatch.setattr(search_service, "search_web", fake_web)
     monkeypatch.setattr(relevance, "filter_results", lambda raw, q: [])
 
-    res = registry.execute("search_web", {"query": "浙江科技大学 食堂价目表"})
+    res = registry.execute("search_web", {"query": "本校 食堂价目表"})
     assert res["ok"] is True
     assert res["total"] == 0
     assert "不要引用其它学校" in res["notice"]
@@ -120,7 +120,7 @@ def test_invalid_building_code_blocked_before_search(monkeypatch):
     monkeypatch.setattr(knowledge_service, "_search_once", fake_search_once)
     monkeypatch.setattr(knowledge_service.store, "fts_ready", lambda: False)
 
-    assert knowledge_service.search("小和山校区 Z9 教学楼几点关门") == []
+    assert knowledge_service.search("学校 Z9 教学楼几点关门") == []
     assert knowledge_service.search("z9教学楼在哪") == []
     assert knowledge_service.search("A5-201 是什么实验室") == []
     assert called == []

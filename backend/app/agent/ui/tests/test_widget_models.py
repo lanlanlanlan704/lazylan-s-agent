@@ -508,7 +508,7 @@ def test_admission_widget_kv_for_single_year_or_major():
 def test_weather_widget_parses_current_weather():
     widget = service.weather_widget(
         "get_weather",
-        "浙江科技大学 当前晴，气温 20°C，湿度 60%，风速 8 km/h",
+        "示例大学 当前晴，气温 20°C，湿度 60%，风速 8 km/h",
     )
     assert widget["type"] == "kv_card"
     labels = {item["label"]: item["value"] for item in widget["data"]["items"]}
@@ -521,7 +521,7 @@ def test_weather_widget_parses_current_weather():
 def test_weather_widget_forecast_and_failures():
     forecast = service.weather_widget(
         "get_forecast",
-        "浙江科技大学 未来 3 天预报：\n- 周一（12-14）：晴，5~14°C，降水概率 10%",
+        "示例大学 未来 3 天预报：\n- 周一（12-14）：晴，5~14°C，降水概率 10%",
     )
     assert forecast["type"] == "kv_card"
     assert "未来 3 天" in str(forecast["data"]["items"])
@@ -529,7 +529,7 @@ def test_weather_widget_forecast_and_failures():
     assert service.weather_widget("get_weather", "查询天气失败：超时") is None
     assert service.weather_widget("get_weather", "定位失败") is None
     assert service.weather_widget("get_weather", "") is None
-    assert service.weather_widget("get_forecast", "浙江科技大学 未来 0 天预报：") is None
+    assert service.weather_widget("get_forecast", "示例大学 未来 0 天预报：") is None
 
 
 def test_attach_keeps_result_without_widget():

@@ -20,7 +20,7 @@ KNOWLEDGE_TOOL_NAMES = ["search_knowledge"]
 
 KNOWLEDGE_TOOL_HINT = (
     "本轮已接入本地知识库检索工具 search_knowledge。\n"
-    "- 当用户询问浙江科技大学校内规定、楼宇代码、实验室房间、宿舍设施、培养方案、已上传文件或录取数据等事实问题时，"
+    f"- 当用户询问{config.school_name()}校内规定、楼宇代码、实验室房间、宿舍设施、培养方案、已上传文件或录取数据等事实问题时，"
     "请先调用 search_knowledge 查证；如果用户是追问，请结合上文把指代补全成完整关键词再查；第一次没查准可换同义词多查一次。\n"
     "- 普通闲聊、礼貌寒暄、文字改写润色、翻译、或已经由排课/天气/界面工具处理的问题，不要调用 search_knowledge。\n"
     "- 严格定义相关性：只看原文是否直接回答了用户问的那件事。如果原文只是提到同一个学院、楼宇或大主题，但没有直接写出用户要的房间号、电话、分机、比例、分数或条款，一律不算回答，禁止硬凑。\n"
@@ -101,7 +101,7 @@ def _source_from_doc(doc: dict) -> dict:
 
 @tool
 def search_knowledge(query: str, limit: int = 3) -> dict:
-    """检索浙江科技大学本地知识库（楼宇、实验室、宿舍、培养方案、制度文件与校内资料）。
+    """检索本校本地知识库（楼宇、实验室、宿舍、培养方案、制度文件与校内资料）。
 
     何时使用：当且仅当用户提问涉及本校具体事实、规章制度、设施位置、培养方案或知识库文件时调用。
     若是多轮追问（如“那要写多少字”），请结合对话历史补全完整主题词后再传入 query；
@@ -150,7 +150,7 @@ def search_knowledge(query: str, limit: int = 3) -> dict:
     if not results:
         if knowledge_service.has_invalid_building_code(text):
             notice = (
-                "问题中提及的楼宇代码不在小和山校区有效楼宇白名单（A1-A4、B1-B5、C1-C2、LAB、IC、ADM、CLK）内，"
+                f"问题中提及的楼宇代码不在{config.campus_name()}有效楼宇白名单（A1-A4、B1-B5、C1-C2、LAB、IC、ADM、CLK）内，"
                 "校园内没有该楼宇。请直接告知用户不存在该楼宇，严禁猜测或编造，并在最后一行附上 [[CITE:NONE]]。"
             )
         else:

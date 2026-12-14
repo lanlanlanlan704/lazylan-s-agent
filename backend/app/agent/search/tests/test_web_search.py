@@ -104,8 +104,8 @@ def test_knowledge_miss_uses_search(client, headers, monkeypatch):
     async def fake_search(query, original_question=None):
         return [
             {
-                "title": "浙江科技大学食堂·测试网页",
-                "url": "https://example.com/zust",
+                "title": "示例大学食堂·测试网页",
+                "url": "https://example.com/school",
                 "summary": "这是联网搜索返回的摘要",
                 "snippet": "短摘要",
                 "score": 2.5,
@@ -118,7 +118,7 @@ def test_knowledge_miss_uses_search(client, headers, monkeypatch):
     assert body["code"] == 0
 
     urls = [item.get("url") for item in body["data"]["sources"]]
-    assert "https://example.com/zust" in urls
+    assert "https://example.com/school" in urls
 
     with get_session() as db:
         row = db.query(AgentChatRecord).one()

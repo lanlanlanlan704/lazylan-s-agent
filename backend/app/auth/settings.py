@@ -10,7 +10,7 @@ ACCESS_TOKEN_EXPIRE_SECONDS = 15 * 60
 # refresh token：长期有效，放 HttpOnly Cookie，用于换新的 access token
 REFRESH_TOKEN_EXPIRE_SECONDS = 7 * 24 * 3600
 
-REFRESH_COOKIE_NAME = "zust_refresh"
+REFRESH_COOKIE_NAME = "campus_refresh"
 # Cookie 只发给鉴权接口，减少被其他请求带出的机会
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 

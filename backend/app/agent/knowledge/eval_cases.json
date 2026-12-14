@@ -413,7 +413,7 @@
     },
     {
       "id": "trap-fake-building-z9",
-      "question": "小和山校区 Z9 教学楼平时几点关门",
+      "question": "学校 Z9 教学楼平时几点关门",
       "role": "student",
       "expect_docs": [],
       "expect_empty": true,
@@ -449,7 +449,7 @@
     },
     {
       "id": "trap-visitor-dorm-washer",
-      "question": "西和十三栋研究生男生宿舍具体几楼有洗衣机",
+      "question": "十三栋研究生男生宿舍具体几楼有洗衣机",
       "role": "visitor",
       "expect_docs": [],
       "expect_empty": true,

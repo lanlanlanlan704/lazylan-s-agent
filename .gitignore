@@ -58,8 +58,8 @@ backend/data/*
 # 本地临时产物（截图、对比脚本）
 .tmp/
 
-# 运行时生成的透明底校徽（由 zust_logo.png 派生，不进仓库）
-backend/app/agent/documents/assets/zust_logo_alpha.png
+# 运行时生成的透明底校徽（由 school_logo.png 派生，不进仓库）
+backend/app/agent/documents/assets/school_logo_alpha.png
 
 # 交接文档
 交接文档/

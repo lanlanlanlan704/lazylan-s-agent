@@ -5,13 +5,13 @@ import io
 import logging
 from typing import AsyncIterator
 
+from app.agent import config, knowledge
 from app.agent.config import (
     doc_edit_enabled,
     doc_gen_enabled,
     doc_keep_files,
     doc_max_upload_mb,
 )
-from app.agent import knowledge
 from app.agent.documents import registry, store
 from app.auth import store as auth_store
 from app.agent.documents.loop import READ_ONLY_TOOLS, run_turn
@@ -19,7 +19,7 @@ from app.agent.documents.loop import READ_ONLY_TOOLS, run_turn
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = (
-    "你是浙江科技大学智慧校园的办公助手，现在负责帮用户修改一份已有的文档。\n"
+    f"你是{config.school_name()}智慧校园的办公助手，现在负责帮用户修改一份已有的文档。\n"
     "工作方式：\n"
     "1. 先调用 read_document（或 pdf_read_text）看清文档结构，不要凭空猜段落编号；\n"
     "2. 再用提供的工具逐处修改，一次可以改多处；\n"
@@ -40,7 +40,7 @@ SYSTEM_PROMPT = (
 
 
 GENERATE_SYSTEM_PROMPT = (
-    "你是浙江科技大学智慧校园的办公助手，现在负责按用户需求新建一份文档。\n"
+    f"你是{config.school_name()}智慧校园的办公助手，现在负责按用户需求新建一份文档。\n"
     "第一步先判断用户要哪种格式，三种流程互不相同，不要混用：\n"
     "- 用户说 PPT、演示文稿、幻灯片、汇报/宣讲材料 → 走「演示文稿流程」；\n"
     "- 用户要表格、台账、清单、数据统计 → 用 xlsx_create + xlsx_write_block；\n"

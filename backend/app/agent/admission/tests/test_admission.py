@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.agent.admission import service
+from app.agent.config import school_name
 from app.agent.admission.router import current_user, router
 
 app = FastAPI()
@@ -38,7 +39,7 @@ def test_query_by_province():
 
     assert body["code"] == 0
     data = body["data"]
-    assert data["school"] == "浙江科技大学"
+    assert data["school"] == school_name()
     assert data["disclaimer"]
     assert data["items"]
     assert all(item["province"] == "浙江" for item in data["items"])
@@ -78,7 +79,7 @@ def test_missing_years_reported():
 
 
 def test_is_admission_question():
-    assert service.is_admission_question("浙江科技大学录取分数线是多少")
+    assert service.is_admission_question("本校录取分数线是多少")
     assert service.is_admission_question("查一下招生分数")
     # 用户被追问地区后只回一个省名，也要认
     assert service.is_admission_question("浙江")

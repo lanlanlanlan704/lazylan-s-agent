@@ -429,7 +429,7 @@ async function toggle() {
 // 查录取分数：发一条预设问题；模型会先问用户在哪个地区，再给对应省份的分数
 function askAdmission() {
   if (busy()) return
-  input.value = '我想查浙江科技大学的录取分数线'
+  input.value = '我想查学校的录取分数线'
   send()
 }
 
@@ -531,7 +531,7 @@ async function selectSession(session) {
             <div v-if="draftMenuOpen" class="draft-menu">
               <button @click="startDraft('docx')">
                 <span class="menu-label">Word 文档</span>
-                <span class="menu-hint">自动带浙科大扉页</span>
+                <span class="menu-hint">自动带学校扉页</span>
               </button>
               <button @click="startDraft('xlsx')">
                 <span class="menu-label">Excel 表格</span>
@@ -676,7 +676,7 @@ async function selectSession(session) {
           <template v-if="isVisitor">
             <h4>两种用法</h4>
             <p><b>直接问</b>：设备位置、楼宇代码、制度规范，直接在输入框里问。</p>
-            <p><b>录取分数</b>：点顶部「录取分数」，助手会先问你是哪个地区，回复省份（比如“浙江”“浙江省”）后，给出浙江科技大学近年的录取分数。数据来自公开汇总，仅供参考，以学校招生网和省考试院公布为准。</p>
+            <p><b>录取分数</b>：点顶部「录取分数」，助手会先问你是哪个地区，回复省份（比如“浙江”“浙江省”）后，给出本校近年的录取分数。数据来自公开汇总，仅供参考，以学校招生网和省考试院公布为准。</p>
           </template>
 
           <!-- 校内账号：文档相关功能 -->
@@ -684,7 +684,7 @@ async function selectSession(session) {
             <h4>四种用法</h4>
             <p><b>直接问</b>：设备位置、楼宇代码、制度规范，直接在输入框里问。</p>
             <p><b>改文档</b>：点输入框左侧 ＋ 上传文件，选中它，再说"把第二段改成…"。</p>
-            <p><b>生成文档</b>：点顶部「生成文档」，说一句"做一份 5 页的 XX PPT"，产出的文件可在「我的文件」里下载。选「Word 文档」会自动加浙科大扉页（校徽 + 姓名/学号/年级/学院），选「PPT」每页左上角带校徽；不想套模板，就在输入框上方取消勾选「套用浙科大模板」，出素稿。进入生成模式后，输入框上方会显示「当前：生成 Word」，点它右侧的 ✕ 退出。</p>
+            <p><b>生成文档</b>：点顶部「生成文档」，说一句"做一份 5 页的 XX PPT"，产出的文件可在「我的文件」里下载。选「Word 文档」会自动加学校扉页（校徽 + 姓名/学号/年级/学院），选「PPT」每页左上角带校徽；不想套模板，就在输入框上方取消勾选「套用学校模板」，出素稿。进入生成模式后，输入框上方会显示「当前：生成 Word」，点它右侧的 ✕ 退出。</p>
             <p><b>转成 PDF</b>：上传 Word / Excel / 图片后选中它，说"转成 PDF"；多张图片可以合成一份。</p>
 
             <h4>支持的文件</h4>

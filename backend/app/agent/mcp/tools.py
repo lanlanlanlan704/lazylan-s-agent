@@ -19,7 +19,7 @@ WEATHER_TOOL_NAMES = ["get_weather", "get_forecast"]
 
 WEATHER_HINT = (
     "本轮已接入天气工具 get_weather（此刻天气）与 get_forecast（未来几天预报）。"
-    "工具数据来自真实天气服务，地点默认浙江科技大学（杭州·小和山）；"
+    "工具数据来自真实天气服务，地点默认本校校区（坐标写在 mcp_servers/weather_server.py，可改）；"
     "用户问其它城市时把城市名传给 city。"
     "用户问“今天天气如何”“明天会下雨吗”这类问题时，先调用工具再回答，不凭印象编造。"
 )

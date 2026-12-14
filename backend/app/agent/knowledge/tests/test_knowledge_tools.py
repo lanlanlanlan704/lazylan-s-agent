@@ -28,7 +28,7 @@ def test_search_knowledge_passes_role_and_registers_sources(monkeypatch):
         return [
             {
                 "doc_id": "doc-001",
-                "title": "小和山校区楼宇代码与实验室信息",
+                "title": "校区楼宇代码与实验室信息",
                 "content": "ABB 机器人实验室位于 C1 教学楼 442 房间。",
                 "score": 0.91,
                 "low_confidence": False,

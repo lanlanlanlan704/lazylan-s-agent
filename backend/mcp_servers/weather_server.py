@@ -1,4 +1,4 @@
-# 一个最小的 MCP Server：提供浙江科技大学（杭州·小和山）的实时天气与短期预报。
+# 一个最小的 MCP Server：提供本校（杭州）的实时天气与短期预报。
 #
 # 数据源 Open-Meteo：免费、免注册、免密钥。
 # 依赖只有官方 mcp SDK；HTTP 用标准库 urllib，不额外装包。
@@ -16,18 +16,14 @@ import urllib.request
 
 from mcp.server.mcpserver import MCPServer
 
-mcp = MCPServer("zust-weather")
+mcp = MCPServer("campus-weather")
 
-# 学校常被叫的几种名字，直接映射到小和山校区坐标，省一次地理编码请求
+# 主校区固定坐标（杭州），问「学校/本校/校区」天气时直接用，省一次地理编码请求。
+# 部署到别的学校时改 .env 的 APP_SCHOOL_NAME / APP_CAMPUS_NAME，以及这两个坐标。
 DEFAULT_LAT = 30.2386
 DEFAULT_LON = 120.0153
-SCHOOL_ALIASES = {
-    "浙科": "浙江科技大学（杭州·小和山）",
-    "浙江科技大学": "浙江科技大学（杭州·小和山）",
-    "浙科大": "浙江科技大学（杭州·小和山）",
-    "小和山": "浙江科技大学（杭州·小和山）",
-    "zust": "浙江科技大学（杭州·小和山）",
-}
+SCHOOL_ALIASES = {"本校", "学校", "校区"}
+CAMPUS_LABEL = "本校"
 
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
@@ -53,9 +49,9 @@ def _get_json(url: str) -> dict:
 
 def _locate(city: str) -> tuple[float, float, str]:
     """城市名换成坐标；学校别名直接用固定坐标，其余走 Open-Meteo 地理编码。"""
-    key = (city or "").strip() or "杭州"
+    key = (city or "").strip() or CAMPUS_LABEL
     if key.lower() in SCHOOL_ALIASES:
-        return DEFAULT_LAT, DEFAULT_LON, SCHOOL_ALIASES[key.lower()]
+        return DEFAULT_LAT, DEFAULT_LON, CAMPUS_LABEL
     query = urllib.parse.urlencode(
         {"name": key, "count": 1, "language": "zh", "format": "json"}
     )
@@ -74,10 +70,10 @@ def _weather_text(code: int | None) -> str:
 
 
 @mcp.tool()
-def get_weather(city: str = "浙科") -> str:
+def get_weather(city: str = "") -> str:
     """查询某个地点此刻的天气，返回温度、天气现象、湿度、风速与今日气温区间。
 
-    city 传城市名或学校简称；用户问「浙科/学校/小和山」的天气时不用传，默认就是，
+    city 传城市名；用户问「学校/本校/校区」的天气时不用传，默认就是，
     问其它城市时传城市名，如「杭州」「宁波」。
     用户只是问现在天气怎么样时用这个；问未来几天才用 get_forecast。
     """
@@ -121,7 +117,7 @@ def get_weather(city: str = "浙科") -> str:
 
 
 @mcp.tool()
-def get_forecast(city: str = "浙科", days: int = 3) -> str:
+def get_forecast(city: str = "", days: int = 3) -> str:
     """查询未来几天的逐日天气预报，返回每天的最高/最低气温、天气现象与降水概率。
 
     city 规则同 get_weather；days 传 1~7，用户没说天数时用默认 3 天。

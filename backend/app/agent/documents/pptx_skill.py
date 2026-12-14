@@ -375,10 +375,10 @@ def prepare_brand_logo(user_id: str) -> str | None:
     if not user_id or not LOGO_PATH.is_file():
         return None
 
-    target = sandbox_dir(user_id) / "assets" / "zust_logo.png"
+    target = sandbox_dir(user_id) / "assets" / "school_logo.png"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(LOGO_PATH.read_bytes())
-    return "assets/zust_logo.png"
+    return "assets/school_logo.png"
 
 
 def _slug(text: str) -> str:

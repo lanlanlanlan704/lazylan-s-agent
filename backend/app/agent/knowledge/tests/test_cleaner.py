@@ -114,7 +114,7 @@ def _blocks_with_pages(pages: list[list[str]]) -> list[dict]:
 
 
 def test_partial_header_removed():
-    header = "浙江科技大学 2026级硕士研究生培养方案"
+    header = "本校 2026级硕士研究生培养方案"
     bodies = [
         "第一章总则说明本方案的制定依据。",
         "第二章学制与培养年限的相关规定。",

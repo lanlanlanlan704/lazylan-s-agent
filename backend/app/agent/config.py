@@ -301,6 +301,23 @@ def injection_guard_enabled() -> bool:
     return value not in {"0", "false", "no", "off"}
 
 
+# ---------------------------------------------------------------- 学校标识
+
+# 部署到具体学校时在 .env 里改这两项，提示词、检索过滤、天气别名与文档扉页会一起生效
+DEFAULT_SCHOOL_NAME = "示例大学"
+DEFAULT_CAMPUS_NAME = "主校区"
+
+
+def school_name() -> str:
+    """学校全称，用于提示词、检索过滤与文档扉页，默认「示例大学」。"""
+    return os.getenv("APP_SCHOOL_NAME", "").strip() or DEFAULT_SCHOOL_NAME
+
+
+def campus_name() -> str:
+    """校区名，用于知识库与联网过滤，默认「主校区」。"""
+    return os.getenv("APP_CAMPUS_NAME", "").strip() or DEFAULT_CAMPUS_NAME
+
+
 def _positive_int(name: str, default: int, maximum: int) -> int:
     try:
         value = int(os.getenv(name, str(default)))

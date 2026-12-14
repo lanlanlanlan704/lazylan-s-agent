@@ -1,11 +1,19 @@
 # 学校标识：校名、校徽图片、Word 扉页。
-# 校徽图片放在 documents/assets/zust_logo.png；没有图片时自动退化为校名文字，不会报错。
+# 校徽图片可选，放在 documents/assets/school_logo.png；没有图片时自动退化为校名文字，不会报错。
+# 校名走 APP_SCHOOL_NAME（见 agent/config.py），仓库里不内置任何具体学校的标识。
 
 from pathlib import Path
 
-BRAND_NAME = "浙江科技大学"
+from app.agent import config
+
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-LOGO_PATH = ASSETS_DIR / "zust_logo.png"
+LOGO_PATH = ASSETS_DIR / "school_logo.png"
+
+
+def brand_name() -> str:
+    """当前部署的学校名称，来自 APP_SCHOOL_NAME。"""
+    return config.school_name()
+
 
 # 每条横线的宽度（全角字符数），四行保持一致
 VALUE_WIDTH = 10
@@ -30,7 +38,7 @@ def cover_page(doc, profile: dict | None) -> None:
     if LOGO_PATH.is_file():
         logo.add_run().add_picture(str(LOGO_PATH), width=Cm(5))
     else:
-        run = logo.add_run(BRAND_NAME)
+        run = logo.add_run(brand_name())
         run.bold = True
         run.font.size = Pt(26)
 
@@ -70,7 +78,7 @@ def _transparent_logo():
     """把校徽的白色背景去掉，返回临时 PNG 路径；失败时返回原图。"""
     from PIL import Image
 
-    target = ASSETS_DIR / "zust_logo_alpha.png"
+    target = ASSETS_DIR / "school_logo_alpha.png"
     try:
         image = Image.open(LOGO_PATH).convert("RGBA")
         pixels = [

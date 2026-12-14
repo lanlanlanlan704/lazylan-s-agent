@@ -1,6 +1,8 @@
-# 智慧浙科 · 办公 Agent（ZUST Office Agent）
+# 办公 Agent（Campus Office Agent）
 
 **办公 Agent 与用户鉴权/个人空间全栈模块**：校园问答、文档处理与课程表等服务，可独立运行、测试和构建，也是后续竞赛/项目迭代的基础底座。
+
+> 部署到具体学校时，用 `APP_SCHOOL_NAME` / `APP_CAMPUS_NAME` 配置校名与校区名（默认「示例大学 / 主校区」），提示词、联网过滤、录取分数与文档扉页会一起生效；校徽换成 `backend/app/agent/documents/assets/school_logo.png` 即可。
 
 ## 核心能力
 
