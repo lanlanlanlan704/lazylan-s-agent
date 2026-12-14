@@ -15,7 +15,7 @@ IMAGE_EXTS = {"jpg", "jpeg", "png", "webp"}
 CONVERTIBLE_EXTS = {"docx", "xlsx"} | IMAGE_EXTS
 UNSUPPORTED_EXTS = {"pptx"}  # 需要外部 Office/LibreOffice
 
-_FONT_NAME = "ZustCJK"
+_FONT_NAME = "CampusCJK"
 _font_registered = False
 
 # 按顺序找第一款能注册的中文字体：Windows 自带优先，其次 Linux 常见路径
@@ -137,20 +137,20 @@ def docx_to_pdf(path: Path) -> bytes:
 
     base = getSampleStyleSheet()
     body = ParagraphStyle(
-        "ZustBody", parent=base["BodyText"], fontName=font, fontSize=10.5, leading=18
+        "CampusBody", parent=base["BodyText"], fontName=font, fontSize=10.5, leading=18
     )
     styles = {
         "title": ParagraphStyle(
-            "ZustTitle", parent=base["Title"], fontName=font, fontSize=20, leading=28
+            "CampusTitle", parent=base["Title"], fontName=font, fontSize=20, leading=28
         ),
         "h1": ParagraphStyle(
-            "ZustH1", parent=base["Heading1"], fontName=font, fontSize=16, leading=24
+            "CampusH1", parent=base["Heading1"], fontName=font, fontSize=16, leading=24
         ),
         "h2": ParagraphStyle(
-            "ZustH2", parent=base["Heading2"], fontName=font, fontSize=13, leading=20
+            "CampusH2", parent=base["Heading2"], fontName=font, fontSize=13, leading=20
         ),
         "h3": ParagraphStyle(
-            "ZustH3", parent=base["Heading3"], fontName=font, fontSize=11.5, leading=18
+            "CampusH3", parent=base["Heading3"], fontName=font, fontSize=11.5, leading=18
         ),
     }
 
@@ -226,7 +226,7 @@ def xlsx_to_pdf(path: Path) -> bytes:
 
     base = getSampleStyleSheet()
     sheet_title = ParagraphStyle(
-        "ZustSheet", parent=base["Heading2"], fontName=font, fontSize=13, leading=20
+        "CampusSheet", parent=base["Heading2"], fontName=font, fontSize=13, leading=20
     )
 
     MAX_ROWS = 300  # 单个工作表最多渲染多少行，超出截断并注明
