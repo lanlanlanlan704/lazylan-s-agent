@@ -8,6 +8,7 @@ import {
   ensureSession,
   fetchAvatarUrl,
   fetchMe,
+  exportMyTimetable,
   fetchMyCourses,
   fetchMyTimetable,
   uploadAvatar
@@ -155,6 +156,38 @@ async function loadTimetable({ keepExisting = false } = {}) {
     timetableError.value = '课表加载失败，请稍后重试'
   } finally {
     if (seq === timetableSeq) timetableLoading.value = false
+  }
+}
+
+// 导出：直接下载 xlsx；名下有课才会生成文件，空课表由后端拦下并给出原因
+const timetableExporting = ref(false)
+const coursesExporting = ref(false)
+
+async function handleExportTimetable() {
+  if (timetableExporting.value) return
+  timetableExporting.value = true
+  timetableError.value = ''
+  try {
+    const res = await exportMyTimetable()
+    if (res.code !== 0) timetableError.value = res.message || '导出失败，请稍后再试'
+  } catch (e) {
+    timetableError.value = '导出失败，请稍后再试'
+  } finally {
+    timetableExporting.value = false
+  }
+}
+
+async function handleExportCourses() {
+  if (coursesExporting.value) return
+  coursesExporting.value = true
+  teachingError.value = ''
+  try {
+    const res = await exportMyTimetable()
+    if (res.code !== 0) teachingError.value = res.message || '导出失败，请稍后再试'
+  } catch (e) {
+    teachingError.value = '导出失败，请稍后再试'
+  } finally {
+    coursesExporting.value = false
   }
 }
 
@@ -560,7 +593,14 @@ onBeforeUnmount(() => {
       <div class="modal timetable-modal" data-agent-target="profile.timetable">
         <header class="modal-head">
           <h3>我的课表</h3>
-          <button class="modal-close" @click="timetableOpen = false">✕</button>
+          <div class="modal-head-actions">
+            <button
+              class="tt-export"
+              :disabled="timetableExporting || !timetable || timetable.days.length === 0"
+              @click="handleExportTimetable"
+            >{{ timetableExporting ? '导出中…' : '导出 Excel' }}</button>
+            <button class="modal-close" @click="timetableOpen = false">✕</button>
+          </div>
         </header>
 
         <div v-if="timetableLoading" class="tt-state">加载中…</div>
@@ -622,7 +662,14 @@ onBeforeUnmount(() => {
       <div class="modal timetable-modal" data-agent-target="profile.teaching">
         <header class="modal-head">
           <h3>我的课程</h3>
-          <button class="modal-close" @click="coursesOpen = false">✕</button>
+          <div class="modal-head-actions">
+            <button
+              class="tt-export"
+              :disabled="coursesExporting || !teaching || teachingEntries.length === 0"
+              @click="handleExportCourses"
+            >{{ coursesExporting ? '导出中…' : '导出 Excel' }}</button>
+            <button class="modal-close" @click="coursesOpen = false">✕</button>
+          </div>
         </header>
 
         <div v-if="teachingLoading" class="tt-state">加载中…</div>
@@ -1177,6 +1224,28 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .modal-close:hover { color: #fff; }
+.modal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tt-export {
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #cbd5e1;
+  background: rgba(56, 130, 246, 0.16);
+  border: 1px solid rgba(56, 130, 246, 0.45);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.tt-export:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(56, 130, 246, 0.32);
+}
+.tt-export:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 
 .block {
   padding-top: 20px;

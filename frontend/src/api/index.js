@@ -238,6 +238,49 @@ export async function fetchMyCourses() {
   return request('/agent/schedule/teacher/mine')
 }
 
+// 导出自己的课表（契约 5.16.1）：学生导出已选课表，教师导出任课课表。
+// 成功时直接下载 xlsx 并返回 { code: 0 }；名下有课时才返回文件，
+// 否则后端返回 JSON 错误壳（如还没选课），原样交给页面提示。
+export async function exportMyTimetable() {
+  if (!accessToken) await refreshSession()
+
+  async function send() {
+    return fetch(`${BASE}/agent/schedule/mine/export`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
+    })
+  }
+
+  let res = await send()
+  if (!res.headers.get('content-type')?.includes('spreadsheet')) {
+    // 失败时是 JSON 壳：先读出来判断是不是登录过期，过期则续期重试一次
+    const body = await res.json().catch(() => null)
+    if (body && body.code === 1002 && (await refreshSession())) {
+      const retry = await send()
+      if (retry.headers.get('content-type')?.includes('spreadsheet')) {
+        res = retry
+      } else {
+        return (await retry.json().catch(() => null)) || { code: 4001, message: '导出失败，请稍后重试', data: null }
+      }
+    } else {
+      return body || { code: 4001, message: '导出失败，请稍后重试', data: null }
+    }
+  }
+
+  // 文件名从 Content-Disposition 的 filename*=UTF-8''... 里取
+  const disposition = res.headers.get('content-disposition') || ''
+  const match = disposition.match(/filename\*=UTF-8''([^;]+)/i)
+  const filename = match ? decodeURIComponent(match[1]) : '我的课表.xlsx'
+
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+  return { code: 0, message: 'ok', data: { filename } }
+}
+
 // ---------------------------------------------------------------- 管理员用户管理（契约 6.12–6.16）
 
 // 学院列表（契约 6.17）：用户管理与知识库上传的下拉数据

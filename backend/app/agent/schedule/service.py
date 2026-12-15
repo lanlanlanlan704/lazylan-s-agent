@@ -878,3 +878,13 @@ def teacher_courses(teacher_id: str) -> dict:
         "items": items,
         "total": len(items),
     }
+
+
+def my_workbook(username: str, role: str) -> tuple[str, bytes]:
+    """当前用户自己的课表 xlsx：学生 = 已选课程，教师 = 任教课程。
+
+    个人空间「我的课表 / 我的课程」的导出按钮走这里，口径与页面展示、
+    与助手 `schedule_export_excel(mine=True)` 完全一致；返回 (文件名, 内容)。
+    非学生/教师由 build_my_workbook 抛 EnrollError，空课表由路由层在导出前拦下。
+    """
+    return f"课程表-{username}.xlsx", build_my_workbook(username, role)

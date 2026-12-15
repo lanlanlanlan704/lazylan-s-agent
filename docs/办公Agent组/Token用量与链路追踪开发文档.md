@@ -307,5 +307,5 @@
 
 **当前状态**：
 
-- 已完成：上述 1–7 全部实现；token 统计口径对齐真实值（2.2.1 校准、2.5 用量面板锚定真实 prompt、工具定义计入估算与压缩判定、非工具路径采集真实用量）。后端全量 `834 passed`（借用环境缺 `python-pptx` 时 `test_pptx_gets_logo_on_every_slide` 会报缺模块，补上依赖后通过），其中 `test_trace_and_usage.py` 27 个、`test_token_calibration.py` 16 个用例；`eval_e2e` 离线 15/15 通过；前端 `vite build` 通过。
+- 已完成：上述 1–7 全部实现；token 统计口径对齐真实值（2.2.1 校准、2.5 用量面板锚定真实 prompt、工具定义计入估算与压缩判定、非工具路径采集真实用量）。后端全量 `841 passed`（借用环境缺 `python-pptx` 时 `test_pptx_gets_logo_on_every_slide` 会报缺模块，补上依赖后通过），其中 `test_trace_and_usage.py` 27 个、`test_token_calibration.py` 16 个用例；`eval_e2e` 离线 15/15 通过；前端 `vite build` 通过。
 - 未做（后续）：前端管理台看板页面、成本折算、实时指标导出、历史记录用量回填；校准系数未做持久化（重启后从 trace 回算，已够用）。
